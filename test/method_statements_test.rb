@@ -461,7 +461,8 @@ class MethodStatementsTest < TidTest
     decisions = PathCoverage::Manifest.decisions(source, 'k.rb')
     context = PathCoverage::PathsContext
     totals = [{ 'k.rb:3:4' => 1 }, nil].map do |reached|
-      context.totals(source, 'k.rb', paths, reached, decisions)
+      context.totals(source, 'k.rb', [paths, reached], decisions,
+                     false)
     end
     expected = [{ 'k.rb:1:0' => [2, 3] }, { 'k.rb:1:0' => [1, 3] }]
     assert_equal expected, totals

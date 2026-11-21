@@ -1,6 +1,8 @@
+require_relative 'loop_forks'
 require_relative 'paths_tree'
 require_relative 'paths_ways'
 require_relative 'method_statements'
+require_relative 'rescue_forks'
 require_relative 'way_algebras'
 
 module PathCoverage
@@ -9,22 +11,39 @@ module PathCoverage
   # and any taken that it rules out, which are counted, never
   # dropped, and reported. Paths combined count these, where paths
   # alone count each decision's paths on its own.
-  # paths is as Result#paths gives it, and reached as
-  # Recorder#reached does, nil when not known.
+  # recorded is [paths, reached]: paths as Result#paths gives it,
+  # and reached as Recorder#reached does, nil when not known.
+  # scopes is a def's [loop forks, rescue forks, forking], as
+  # scopes_of gives them, the scopes its flow is folded with.
   module PathsContext
     # Example: { "k.rb:1:0" => [2, 3] } for ship, its first row's
     # 2 paths both taken, its second's 1 path, of 2, that its
     # method can take, not taken.
-    # Each def's flow total in source, [taken, size], its rows'
-    # taken as MethodStatements.taken gives them, a row not known
-    # counting as not taken, and its size their paths as rows
-    # gives them.
-    def self.totals(source, path, paths, reached, decisions)
+    # Each def's flow total in source, at path, [taken, size], its
+    # rows' taken as MethodStatements.taken gives them, a row not
+    # known counting as not taken, and its size their paths as rows
+    # gives them. forking says whether loops fork.
+    def self.totals(source, path, recorded, decisions, forking)
+      scopes = scopes_of(source, path, forking)
       flows = MethodStatements.of(source, path, decisions)
-      flows.transform_values do |rows|
-        shown = rows(source, decisions, rows, paths, reached)
+      flows.to_h do |key, rows|
+        shown = rows(source, decisions, rows, recorded,
+                     scopes.fetch(key))
         seen = shown.filter_map(&:last).sum
-        [seen, MethodStatements.size(shown.map { _1.first.paths })]
+        size = MethodStatements.size(shown.map { _1.first.paths })
+        [key, [seen, size]]
+      end
+    end
+
+    # Example: { "k.rb:1:0" => [{}, { "k.rb:3:2" => [...] }, false] }
+    # for a def at line 1 with no loop and one rescue fork.
+    # { def decision => its scopes } for each def in source, at
+    # path: its loops, as LoopForks gives them, its rescue forks,
+    # as RescueForks gives them, and forking, whether loops fork.
+    def self.scopes_of(source, path, forking)
+      forks = LoopForks.of(source, path)
+      RescueForks.of(source, path).to_h do |key, rescues|
+        [key, [forks.fetch(key), rescues, forking]]
       end
     end
 
@@ -32,27 +51,30 @@ module PathCoverage
     # as its paths how many of them its method can take or took,
     # as of gives them, and taken as MethodStatements.taken gives
     # it.
-    def self.rows(source, decisions, rows, paths, reached)
-      context = of(source, decisions, rows, paths, reached)
+    def self.rows(source, decisions, rows, recorded, scopes)
+      context = of(source, decisions, rows, recorded, scopes)
       shown = rows.zip(context).map do |row, (can, took)|
         row.with(paths: (can | took).size)
       end
-      shown.zip(MethodStatements.taken(rows, paths, reached))
+      shown.zip(MethodStatements.taken(rows, *recorded))
     end
 
     # Example: [[[1], [1]], [[0, 1], [0]]] for return 0 if a, then
     # a ?: of b, called once with a false and b true.
     # [the indices of its paths its method can take, those taken]
     # for each of rows, a flow's in source: those on some way
-    # through the flow, as WayAlgebras::Labelled folds them; and
-    # those taken, a return's or a raise's one path index 0.
-    def self.of(source, decisions, rows, paths, reached)
+    # through the flow folded with scopes, as WayAlgebras::Labelled
+    # folds them, so each rescue's rows are an alternative to the
+    # others'; and those taken, a return's or a raise's one path
+    # index 0.
+    def self.of(source, decisions, rows, recorded, scopes)
       labelled = WayAlgebras::Labelled
-      labels = PathsWays.flow(source, decisions, rows, labelled)
+      labels = PathsWays.flow(source, decisions, rows, labelled,
+                              [true, *scopes])
       by_key = labels.group_by(&:first)
       rows.map do |row|
         can = by_key.fetch(PathsTree.key_of(row), []).map(&:last)
-        [can, taken_paths(row, paths, reached)]
+        [can, taken_paths(row, *recorded)]
       end
     end
 
@@ -77,9 +99,11 @@ module PathCoverage
       files.flat_map do |full_path, parsed|
         source, decisions = parsed.values_at(:source, :decisions)
         path = config.relative(full_path)
+        scopes = scopes_of(source, path, config.loops?)
         flows = MethodStatements.of(source, path, decisions)
-        flows.values.flat_map do |rows|
-          ruled_in(source, decisions, rows, paths, reached)
+        flows.flat_map do |key, rows|
+          ruled_in(source, decisions, rows, [paths, reached],
+                   scopes.fetch(key))
         end
       end
     end
@@ -87,8 +111,9 @@ module PathCoverage
     # [name, path] for each path of rows, a flow's in source, taken
     # though its method rules it out: a decision's name and the
     # path, as paths has it; a return's or a raise's and nil.
-    def self.ruled_in(source, decisions, rows, paths, reached)
-      context = of(source, decisions, rows, paths, reached)
+    def self.ruled_in(source, decisions, rows, recorded, scopes)
+      context = of(source, decisions, rows, recorded, scopes)
+      paths = recorded.first
       rows.zip(context).flat_map do |row, (can, took)|
         (took - can).map { [row.name, path_at(row, _1, paths)] }
       end

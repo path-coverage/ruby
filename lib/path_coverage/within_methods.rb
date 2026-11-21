@@ -3,7 +3,6 @@ require_relative 'paths_scopes'
 require_relative 'paths_tree'
 require_relative 'paths_way_lists'
 require_relative 'paths_ways'
-require_relative 'loop_forks'
 require_relative 'method_loops'
 require_relative 'method_statements'
 require_relative 'method_ways'
@@ -22,9 +21,11 @@ module PathCoverage
       files.map do |full_path, parsed|
         path = config.relative(full_path)
         source, decisions = parsed.values_at(:source, :decisions)
-        args = [source, path, paths]
-        top = MethodStatements.top_level(*args, decisions)
-        PathsContext.totals(*args, reached, decisions)
+        top = MethodStatements.top_level(source, path, paths,
+                                         decisions)
+        recorded = [paths, reached]
+        PathsContext.totals(source, path, recorded, decisions,
+                            config.loops?)
                     .merge("#{path}:0:0" => top)
       end.reduce({}, :merge)
     end
@@ -116,7 +117,7 @@ module PathCoverage
       source, decisions = parsed.values_at(:source, :decisions)
       titles = titles(source, path, decisions)
       lister = WayLister.new(source, path, decisions, counted)
-      context = [source, decisions, paths, reached]
+      context = [source, decisions, [paths, reached], lister]
       MethodStatements.of(source, path, decisions).to_h do |key, rows|
         count = lister.count(key, rows)
         named = [*titles[key], count, reached&.fetch(key, 0)]
@@ -126,12 +127,13 @@ module PathCoverage
     end
 
     # The flow of the def at key, its rows, named as flow takes
-    # named; context is [source, decisions, paths, reached], as
-    # listed_in has them.
+    # named; context is [source, decisions, recorded, lister], as
+    # listed_in has them, recorded as PathsContext takes it, and
+    # lister the WayLister giving the def's scopes.
     def self.method_flow(key, rows, named, context)
-      source, decisions, paths, reached = context
-      shown = PathsContext.rows(source, decisions, rows, paths,
-                                reached)
+      source, decisions, recorded, lister = context
+      shown = PathsContext.rows(source, decisions, rows, recorded,
+                                lister.scopes(key))
       flow(key, named, shown)
     end
 
@@ -156,9 +158,7 @@ module PathCoverage
         @ways = ways
         @limit = limit
         @loops = MethodLoops.of(source, path, decisions)
-        @forks = LoopForks.of(source, path)
-        @rescues = RescueForks.of(source, path)
-        @forking = loops
+        @scopes = PathsContext.scopes_of(source, path, loops)
       end
 
       # How many ways go through the flow of the def at key, its
@@ -185,26 +185,27 @@ module PathCoverage
         walked.merge(PathsWayLists.checked(key, @ways, checked))
       end
 
-      private
-
       # [forks, rescues, forking] of the def at key, as
-      # MethodWays.split_flow takes them. forks is each of its
-      # loops, as LoopForks gives them. rescues is its rescue
-      # forks. forking says whether its loops fork.
+      # MethodWays.split_flow and PathsContext take them, as
+      # PathsContext.scopes_of gives them.
       def scopes(key)
-        [@forks.fetch(key), @rescues.fetch(key), @forking]
+        @scopes.fetch(key)
       end
+
+      private
 
       # The names of the loops of the def at key: those holding a
       # row, and those that fork.
       def loops(key)
-        (@loops[key].values.flatten + @forks.fetch(key).keys).uniq
+        forks = scopes(key).first
+        (@loops[key].values.flatten + forks.keys).uniq
       end
 
       # The loops of the def at key that fork, as
       # LoopForks gives them; none unless loops are forks.
       def forked(key)
-        @forking ? @forks.fetch(key) : {}
+        forks, _, forking = scopes(key)
+        forking ? forks : {}
       end
     end
 

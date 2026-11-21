@@ -2349,6 +2349,32 @@ class KernelTest < TidTest
     assert_equal totals, t.json['totals']
   end
 
+  test '6rTS83', %w(
+  | Example: pick, Integer(x) rescued by two clauses, each ending
+  | in a raise, called so the body completes and each clause runs
+  | The clauses are alternatives, so the raise ending the first
+  | rules nothing out in the second. The exit report prints
+  | nothing.
+  ) do |t|
+    t.write(<<~RUBY, 'pick.rb')
+      module Pick
+        def self.pick(x)
+          Integer(x)
+        rescue TypeError
+          raise ArgumentError, 'nil'
+        rescue ArgumentError
+          raise RangeError, x
+        end
+      end
+    RUBY
+    t.start
+    pick = t.load('pick.rb')::Pick
+    assert_equal 1, pick.pick('1')
+    assert_raises(ArgumentError) { pick.pick(nil) }
+    assert_raises(RangeError) { pick.pick('x') }
+    assert_output('') { t.report }
+  end
+
   private
 
   # Example: owner.rb:2 gives the rows of the decision on line 2.
