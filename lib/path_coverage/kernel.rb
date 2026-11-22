@@ -85,11 +85,11 @@ module PathCoverage
     end
   end
 
-  # The compiled, rewritten code of path, or nil for a path
-  # config does not cover, which Ruby then loads as normal. Each
+  # The compiled, rewritten code of path, or nil for a path that
+  # is not instrumentable, which Ruby then loads as normal. Each
   # call of a method in it is traced, as its way is recorded.
   def self.instrumented(path, config)
-    return unless config.covers?(path)
+    return unless instrumentable?(path, config)
 
     parsed = @parsed[path] = Manifest.parse(path, config)
     args = [parsed[:source], config.relative(path),
@@ -99,6 +99,13 @@ module PathCoverage
     rewritten = rewritten(args, [loops, rescues])
     iseq = RubyVM::InstructionSequence
     traced(iseq.compile(rewritten, path, path), known(args, loops))
+  end
+
+  # True for a path config covers whose source parses. A source
+  # that does not parse is left to Ruby, to raise its own
+  # SyntaxError, since a rewrite of broken code could make it valid.
+  def self.instrumentable?(path, config)
+    config.covers?(path) && Prism.parse_file(path).errors.empty?
   end
 
   # [loops, repeats, restarts] of the file of args, [source, path,

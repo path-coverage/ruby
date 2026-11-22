@@ -8,15 +8,25 @@ module PathCoverage
     module Chain
       extend Base
 
-      OPERATORS = %w[&& and || or when].freeze
+      OPERATORS = ['&&', 'and', '||', 'or', 'when',
+                   TRUTHY_WHEN].freeze
 
       # The outcome of an operand on which each operator goes on
       # to its next operand; any other ends the chain there. A
-      # when's patterns, and a case's whens, stop at a match.
+      # when's patterns, and a case's whens, stop at a match, or,
+      # tested for truth, at a truthy one.
       CONTINUES_ON = {
         '&&' => true, 'and' => true, '||' => false, 'or' => false,
-        'when' => false, 'case' => false
+        'when' => false, TRUTHY_WHEN => false, 'case' => false
       }.freeze
+
+      # Its leaf operands, each tested for truth; none for a when
+      # in a case with a subject, whose patterns are matched.
+      def self.truthy_operands(condition)
+        return [] if condition.operator == 'when'
+
+        condition.operands.grep(Range)
+      end
 
       # The ways node can be evaluated: each way of its first
       # operand, going on to the next while each outcome is the

@@ -1,9 +1,9 @@
 require_relative 'paths_forks'
+require_relative 'paths_regions'
 require_relative 'paths_rescues'
 require_relative 'manifest'
 require_relative 'method_statements'
 require_relative 'decision_paths'
-require_relative 'decision_tree'
 
 module PathCoverage
   # How the rows of each flow nest: for each row, the decision it
@@ -11,15 +11,6 @@ module PathCoverage
   # that decision on which it runs, so a reader can tell which paths
   # reach a row, and count the paths through a flow as a whole.
   module PathsTree
-    # Part of a decision's code that a row can be inside: an arm of
-    # statements, or a leaf; owner the key of the decision's row,
-    # range its bytes, arm its arm's name, nil for a leaf, on
-    # the indices of the decision's possible paths that run it, and
-    # leaf a leaf's index among the decision's leaves, nil for an arm,
-    # and leaves its arm's Leaving word, nil for a leaf or an arm that
-    # does not leave the method.
-    Region = Data.define(:owner, :range, :arm, :on, :leaf, :leaves)
-
     # The place of a row inside no other row's decision.
     TOP = { 'parent' => nil, 'in' => nil, 'on' => nil,
             'leaf' => nil, 'gives' => nil }.freeze
@@ -77,7 +68,8 @@ module PathCoverage
     # { decision => Condition }.
     def self.row_regions(source, decisions, rows)
       rows.select(&:decision).flat_map do |row|
-        regions_of(source, key_of(row), decisions.fetch(row.decision))
+        condition = decisions.fetch(row.decision)
+        PathsRegions.of(source, key_of(row), condition)
       end
     end
 
@@ -99,15 +91,17 @@ module PathCoverage
     # The leaf and gives of a row's place, own being the regions
     # of its parent holding it, decision its Condition: the index of
     # the innermost leaf holding it; and, when decision is the whole
-    # of that leaf, decision's value on each of its possible paths,
-    # as its kind gives them, the leaf's outcome there. Neither
-    # for a row that is no decision, a return or a raise, which gives
-    # its parent nothing.
+    # of that leaf and the leaf's outcome is its truthiness,
+    # decision's value on each of its possible paths, as its kind
+    # gives them, the leaf's outcome there. A leaf whose outcome is
+    # a match, or a presence, takes none, as a value does not give
+    # it. Neither for a row that is no decision, a return or a
+    # raise, which gives its parent nothing.
     def self.leaf_place(own, decision)
       return { 'leaf' => nil, 'gives' => nil } if decision.nil?
 
       leaf = smallest(own.reject(&:arm))
-      whole = leaf && decision.extent == leaf.range
+      whole = leaf&.tested && decision.extent == leaf.range
       gives = whole ? DecisionPaths.values(decision) : nil
       { 'leaf' => leaf&.leaf, 'gives' => gives }
     end
@@ -133,58 +127,6 @@ module PathCoverage
 
     # The region of regions with the fewest bytes; nil for none.
     def self.smallest(regions) = regions.min_by { _1.range.size }
-
-    # The regions of condition, the decision of the row keyed owner:
-    # its arms', and its leaves'.
-    def self.regions_of(source, owner, condition)
-      possible = DecisionPaths.possible(condition)
-      node = DecisionTree.node(source, condition, possible,
-                               (0..).each)
-      arm_regions(owner, condition, node) +
-        leaf_regions(owner, condition, possible)
-    end
-
-    # The regions of condition's leaves, in no arm, each run on
-    # the paths of possible with an outcome at its index.
-    def self.leaf_regions(owner, condition, possible)
-      condition.leaves.each_with_index.map do |range, index|
-        skipped = possible.each_index.group_by do |i|
-          possible[i][index].nil?
-        end
-        on = skipped.fetch(false, [])
-        Region.new(owner:, range:, arm: nil, on:, leaf: index,
-                   leaves: nil)
-      end
-    end
-
-    # The regions of the arms in condition, node its tree, each
-    # operand's node at its own index: of its own arms, and of
-    # those of each condition nested in it, in an operand or in
-    # an arm's body.
-    def self.arm_regions(owner, condition, node)
-      built = condition.operands.zip(node[:operands])
-      built.flat_map do |operand, operand_node|
-        case operand
-        when Condition then arm_regions(owner, operand, operand_node)
-        when Arm then arm_region(owner, operand, operand_node)
-        else []
-        end
-      end
-    end
-
-    # The regions of arm, node its node: its own, named by its
-    # kind and run on the paths that take it, none for an arm
-    # with no statements, which holds no row; then its body's.
-    def self.arm_region(owner, arm, node)
-      body = arm.body ? arm_regions(owner, arm.body, node[:body]) : []
-      return body if arm.extent.nil?
-
-      cells = node[:cells]
-      on = cells.each_index.group_by { cells[_1] }.fetch(true, [])
-      own = Region.new(owner:, range: arm.extent, arm: arm.kind.to_s,
-                       on:, leaf: nil, leaves: arm.leaves)
-      [own, *body]
-    end
 
     # The "line:column" key of row, from its name.
     def self.key_of(row) = key_at(row.name)

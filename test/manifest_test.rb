@@ -559,7 +559,7 @@ class ManifestTest < TidTest
   | The else is an arm too.
   | A pattern is matched against x, not tested for truth.
   | So a literal pattern, eg 1, is not fixed as always true.
-  | Its extent is "case x".
+  | Its extent is "case x"; its whole runs on to its end.
   ) do
     source = <<~RUBY
       def kind(x)
@@ -579,7 +579,7 @@ class ManifestTest < TidTest
       'case',
       arm(:when, 37...43, small), arm(:when, 62...67, text),
       arm(:else, 79...85),
-      extent: 14...20
+      extent: 14...20, whole: 14...91
     )
     expected = { 'k.rb:2:2' => choice }
     actual = found(source, 'k.rb')
@@ -588,10 +588,12 @@ class ManifestTest < TidTest
 
   test '6asya8', %w(
   | Example: case when x && all ... end
-  | A case with no subject is not a decision.
+  | A case with no subject is a decision: its when's patterns
+  | are tested for truth, a TRUTHY_WHEN, its extent the case
+  | keyword. The x && all is its pattern, and a decision of its own.
   | Example: case x when *all ... end
-  | A case with a splat pattern is not a decision either.
-  | The x && all inside the first case is still a decision.
+  | A splat pattern is one leaf, its expression all, its items
+  | the patterns matched; its when's extent includes the *.
   ) do
     source = <<~RUBY
       def kind(x, all)
@@ -606,15 +608,23 @@ class ManifestTest < TidTest
       end
     RUBY
     both = condition('&&', 31...32, 36...39, extent: 31...39)
-    expected = { 'k.rb:3:7' => both }
+    tested = condition(PathCoverage::TRUTHY_WHEN, 31...39,
+                       extent: 31...39)
+    truthy = condition('case', arm(:when, 44...45, tested),
+                       extent: 19...23, whole: 19...51)
+    items = condition('when', 69...72, extent: 68...72)
+    splat = condition('case', arm(:when, 77...78, items),
+                      extent: 54...60, whole: 54...84)
+    expected = { 'k.rb:2:2' => truthy, 'k.rb:3:7' => both,
+                 'k.rb:6:2' => splat }
     actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
   test '6asybb', %w(
   | Example: case x when 1 ... when 2, *more ... end
-  | A splat among a later when's patterns, after a plain one,
-  | makes the case no decision, as one in its first when does.
+  | A splat among a later when's patterns, after a plain one, is
+  | one more leaf of that when, the case a decision as ever.
   ) do
     source = <<~RUBY
       def kind(x, more)
@@ -624,7 +634,37 @@ class ManifestTest < TidTest
         end
       end
     RUBY
-    assert_equal({}, found(source, 'k.rb'))
+    one = condition('when', 34...35, extent: 34...35)
+    many = condition('when', 53...54, 57...61, extent: 53...61)
+    choice = condition(
+      'case', arm(:when, 41...45, one), arm(:when, 67...72, many),
+      extent: 20...26, whole: 20...78
+    )
+    assert_equal({ 'k.rb:2:2' => choice }, found(source, 'k.rb'))
+  end
+
+  test '6asybd', %w(
+  | Example: case when true then 1 when *xs then 2 end
+  | With no subject, each pattern is tested for truth, so a
+  | literal one, eg true, is fixed, as a leaf of an || is.
+  | A splat is never fixed, as it tests each of its items.
+  ) do
+    source = <<~RUBY
+      def k(x, xs)
+        case
+        when true then 1
+        when *xs then 2
+        end
+      end
+    RUBY
+    tested = PathCoverage::TRUTHY_WHEN
+    always = condition(tested, 27...31, extent: 27...31)
+    items = condition(tested, 47...49, extent: 46...49)
+    choice = condition(
+      'case', arm(:when, 37...38, always), arm(:when, 55...56, items),
+      fixed: { 27...31 => :truthy }, extent: 15...19, whole: 15...62
+    )
+    assert_equal({ 'k.rb:2:2' => choice }, found(source, 'k.rb'))
   end
 
   test '6asya9', %w(
@@ -639,9 +679,8 @@ class ManifestTest < TidTest
       end
     RUBY
     one = condition('when', 25...26, extent: 25...26)
-    choice = condition(
-      'case', arm(:when, 32...36, one), extent: 11...17
-    )
+    choice = condition('case', arm(:when, 32...36, one),
+                       extent: 11...17, whole: 11...42)
     expected = { 'k.rb:2:2' => choice }
     actual = found(source, 'k.rb')
     assert_equal expected, actual

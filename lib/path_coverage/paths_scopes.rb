@@ -1,4 +1,5 @@
 require 'prism'
+require_relative 'evaluated'
 
 module PathCoverage
   # The scope a top flow is named for: the module or class its
@@ -31,7 +32,7 @@ module PathCoverage
     # before those nested in it.
     def self.holders_in(node)
       own = HOLDERS.include?(node.class) ? [node] : []
-      own + node.compact_child_nodes.flat_map { holders_in(_1) }
+      own + Evaluated.children(node).flat_map { holders_in(_1) }
     end
   end
 end

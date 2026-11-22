@@ -1,3 +1,5 @@
+require_relative 'paths_regions'
+
 module PathCoverage
   # The loops of a flow. forks is { loop's name => [its bytes, its
   # body's] }, as LoopForks gives them. Each loop is a scope: a
@@ -14,9 +16,10 @@ module PathCoverage
     # PathsRescues gives them.
     def self.regions(forks, rescues)
       forks.map do |name, (_, body)|
-        PathsTree::Region.new(owner: PathsTree.key_at(name),
-                              range: body, arm: 'body', on: [1],
-                              leaf: nil, leaves: nil)
+        PathsRegions::Region.new(
+          owner: PathsTree.key_at(name), range: body, arm: 'body',
+          on: [1], leaf: nil, leaves: nil, tested: false
+        )
       end + PathsRescues.regions(rescues)
     end
 

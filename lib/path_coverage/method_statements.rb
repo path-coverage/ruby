@@ -1,4 +1,5 @@
 require 'prism'
+require_relative 'evaluated'
 require_relative 'manifest'
 require_relative 'manifest_chains'
 require_relative 'manifest_choices'
@@ -150,6 +151,7 @@ module PathCoverage
 
     # Collects each def's top-level statements.
     class Collector < Prism::Visitor
+      include Evaluated::Visitor
       include ManifestChains
       include ManifestChoices
       include StatementArms
@@ -279,7 +281,7 @@ module PathCoverage
         return [node] if decision?(node)
         return [] if UNSEEN.include?(node.type)
 
-        node.compact_child_nodes.flat_map do |child|
+        Evaluated.children(node).flat_map do |child|
           decisions_in(child)
         end
       end

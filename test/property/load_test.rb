@@ -17,6 +17,24 @@ class PropertyLoadTest < TidTest
 
   SEEDS = (1..40)
 
+  # The forms a leaf of the parameter %s can take: bare, negated,
+  # a command call, a pattern match, a safe-navigated operator, and
+  # a flip-flop, bare, negated or exclusive, which only a condition
+  # makes one; elsewhere its .. builds a Range.
+  LEAF_FORMS = [
+    '%s', 'not %s', '!%s', '%s.equal? true', '!%s.equal? true',
+    '%s in true', '%s&.== true', '(%1$s..!%1$s)', '!(%1$s..%1$s)',
+    'not (%1$s...!%1$s)'
+  ].freeze
+
+  # The pieces each template of MethodGrammar is filled with when
+  # asked_sources puts it in a defined?, one form of each.
+  ASKED_PIECES = {
+    a: 'p0', b: 'p1', leaf: 'p0', fresh: 'p1', cond: '(p0 && p1)',
+    leave: 'return t', body: 'p1 or return t', other: 't += 1',
+    pass: 'next if p0', then: 't += 1', held: "if p0\nt += 1\nend"
+  }.freeze
+
   test 'Pq3L10', %w(
   | Every method MethodGrammar generates from SEEDS loads under
   | path coverage and, on every combination of its parameters,
@@ -74,10 +92,70 @@ class PropertyLoadTest < TidTest
     assert_equal none, impossible
   end
 
+  test 'Pq3L24', %w(
+  | Every method MethodGrammar generates with reuse and case leaves
+  | from SEEDS, a case in a leaf of a predicate among its forms,
+  | loads under path coverage and returns or raises exactly as it
+  | does when Ruby loads it plainly; and every way its calls take
+  | over every combination of its parameters is one PathsWays
+  | lists, so none is ever ruled out wrongly. A case's value is
+  | its arm's, which no path tells, so ways no call takes may be
+  | listed too.
+  ) do |t|
+    sources = SEEDS.to_h do |seed|
+      grammar = MethodGrammar.new(seed, reuse: true,
+                                        case_leaves: true)
+      [seed, grammar.source]
+    end
+    sources.each { |seed, source| t.write(source, "k#{seed}.rb") }
+    t.start
+    plain = sources.transform_values { outcomes(plainly(_1)) }
+    covered = sources.to_h do |seed, _|
+      [seed, outcomes(t.load("k#{seed}.rb")::Snippet)]
+    end
+    missing = sources.to_h do |seed, source|
+      name = "k#{seed}.rb"
+      [seed, taken_ways(t, name, source) - listed_ways(source, name)]
+    end
+    assert_equal plain, covered
+    assert_equal SEEDS.to_h { [_1, []] }, missing
+  end
+
+  test 'Pq3L25', %w(
+  | Every kind of statement MethodGrammar draws from, as the operand
+  | of a defined?, which Ruby never runs, loads under path coverage
+  | and gives exactly what it gives when Ruby loads it plainly;
+  | nothing is inserted in the operand, which appears in the whole
+  | rewrite as written; and the ?: around the defined? is the only
+  | decision, none being in code that never runs.
+  ) do |t|
+    sources = asked_sources
+    names = sources.keys.each_with_index.to_h do |statement, n|
+      [statement, "d#{n}.rb"]
+    end
+    names.each { |statement, name| t.write(sources[statement], name) }
+    t.start
+    plain = sources.transform_values do |source|
+      compiled_outcomes { plainly(source) }
+    end
+    covered = names.transform_values do |name|
+      compiled_outcomes { t.load(name)::Snippet }
+    end
+    assert_equal plain, covered
+    unchanged = sources.to_h do |statement, source|
+      [statement, whole_rewrite_of(source).include?(statement)]
+    end
+    assert_equal sources.transform_values { true }, unchanged
+    counts = sources.transform_values do |source|
+      PathCoverage::Manifest.decisions(source, 'k.rb').size
+    end
+    assert_equal sources.transform_values { 1 }, counts
+  end
+
   test 'Pq3L22', %w(
   | Every method MethodGrammar generates held and with reuse from
   | SEEDS, its first statement a while, until, for, paren or
-  | interpolation whose statements start with an if or unless,
+  | interpolation whose statements start with an if, unless or case,
   | has as its possible ways exactly the ways its calls take
   | over every combination of its parameters: statements
   | starting where their first decision does are never taken
@@ -248,7 +326,102 @@ class PropertyLoadTest < TidTest
     assert_equal SEEDS.to_h { [_1, []] }, missing
   end
 
+  test 'Pq3L23', %w(
+  | Every form of LEAF_FORMS, in every leaf of every predicate and
+  | flat statement MethodGrammar draws from, loads under path
+  | coverage and, on every combination of its parameters, returns
+  | exactly as it does when Ruby loads it plainly; fails to compile
+  | exactly when its source does; and warns exactly as it does.
+  ) do |t|
+    sources = leaf_form_sources
+    names = sources.keys.each_with_index.to_h do |statement, n|
+      [statement, "f#{n}.rb"]
+    end
+    names.each { |statement, name| t.write(sources[statement], name) }
+    t.start
+    plain = sources.transform_values do |source|
+      warned { compiled_outcomes { plainly(source) } }
+    end
+    covered = names.transform_values do |name|
+      warned { compiled_outcomes { t.load(name)::Snippet } }
+    end
+    assert_equal plain, covered
+  end
+
   private
+
+  # { statement => source } for each of LEAF_FORMS in each of
+  # MethodGrammar's predicates, those with a case in a leaf among
+  # them, held by an if, and in each of its flat statements but the
+  # plain one; source the Snippet running statement. Each leaf is
+  # the form of a parameter: a of p0, b of p1, a lone leaf of p0.
+  # Keyed by statement, so a failure names the form and the place
+  # it fails in.
+  def leaf_form_sources
+    predicates = MethodGrammar::CONDITIONS + MethodGrammar::CASE_LEAVES
+    held = predicates.map { "if #{_1}\nt += 1\nend" }
+    flat = MethodGrammar::FLAT.except(:plain).values
+    LEAF_FORMS.product(held + flat).to_h do |form, template|
+      pieces = { a: format(form, 'p0'), b: format(form, 'p1'),
+                 leaf: format(form, 'p0'), leave: 'return t',
+                 fresh: 'p1' }
+      statement = format(template, pieces)
+      [statement, leaf_snippet(statement)]
+    end
+  end
+
+  # { asked => source } for every statement template MethodGrammar
+  # draws from, filled with ASKED_PIECES: asked is the statement in
+  # parentheses as the operand of a defined?, which Ruby never runs,
+  # and source the Snippet whose run adds 1 or 2 by its answer.
+  def asked_sources
+    grammar = [MethodGrammar::NESTING, MethodGrammar::FLAT,
+               *MethodGrammar::FIRSTS.values]
+    grammar.flat_map(&:values).to_h do |template|
+      asked = "defined?((#{format(template, ASKED_PIECES)}))"
+      [asked, leaf_snippet("t += #{asked} ? 1 : 2")]
+    end
+  end
+
+  # A module Snippet holding Stop, whose run of p0 and p1 runs
+  # statement after t = 0 and gives t.
+  def leaf_snippet(statement)
+    <<~RUBY
+      module Snippet
+        class Stop < StandardError; end
+
+        def self.run(p0, p1)
+          t = 0
+      #{statement}
+          t
+        end
+      end
+    RUBY
+  end
+
+  # [the block's value, each warning it printed less its file and
+  # line], since a plain load's file is an eval and a covered
+  # load's a path.
+  def warned
+    value = nil
+    _, err = capture_io { value = yield }
+    [value, err.lines.map { _1.sub(/\A.*?:\d+: /, '') }]
+  end
+
+  # What the Snippet the block gives returns on each combination of
+  # p0 and p1, in order, or the name of the error class it raises;
+  # or :syntax_error when its source does not compile. A name, not
+  # a class, since each load defines its own Snippet::Stop.
+  def compiled_outcomes
+    snippet = yield
+    [true, false].repeated_permutation(2).map do |args|
+      snippet.run(*args)
+    rescue StandardError => e
+      e.class.name
+    end
+  rescue SyntaxError
+    :syntax_error
+  end
 
   # { seed => source } of the method MethodGrammar generates nested
   # from each of SEEDS.

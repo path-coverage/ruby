@@ -18,6 +18,16 @@ class MethodGrammar
     '(%<a>s and %<b>s)', '(%<a>s or %<b>s)'
   ].freeze
 
+  # Predicates with a case in a leaf, whose patterns are leaves of
+  # the decision around it, which alone decides. The leaf's value
+  # is an arm's, which no path tells, so some ways listed through
+  # one may be ways no call takes.
+  CASE_LEAVES = [
+    "(case\nwhen %<a>s then true\nend) || %<b>s",
+    "(case\nwhen (%<a>s || %<b>s) then true\nend)",
+    "(case %<fresh>s\nwhen true then %<a>s\nend) && %<b>s"
+  ].freeze
+
   # The statements that hold no body, for any level.
   FLAT = {
     plain: 't += 1',
@@ -28,10 +38,18 @@ class MethodGrammar
   }.freeze
 
   # The statements that hold bodies of their own, for the top
-  # level only, so a method nests at most one deep.
+  # level only, so a method nests at most one deep. A case's
+  # subject is a fresh parameter, never reused: a pattern matched
+  # against it gives an outcome no leaf's truth can tell, eg true
+  # === p0 for a p0 also a leaf. A case with no subject tests its
+  # patterns for truth, as leaves are.
   NESTING = {
     if: "if %<cond>s\n%<body>s\nelse\n%<other>s\nend",
-    unless: "unless %<cond>s\n%<body>s\nend"
+    unless: "unless %<cond>s\n%<body>s\nend",
+    case: "case %<fresh>s\nwhen true\n%<body>s\nelse\n%<other>s\nend",
+    subjectless:
+      "case\nwhen %<cond>s\n%<body>s\nelse\n%<other>s\nend",
+    splat: "case %<fresh>s\nwhen *[true]\n%<body>s\nend"
   }.freeze
 
   # A body's one statement: flat, or one that leaves, which ends
@@ -42,8 +60,10 @@ class MethodGrammar
   # leaves can repeat.
   TOPS = { false => 2, true => 3 }.freeze
 
-  # The rescue a rescued method ends with, catching its raises.
-  RESCUE = "rescue Stop\n-1".freeze
+  # The rescue a rescued method ends with, catching its raises. Its
+  # value, t - 1, tells how far the method got before it raised,
+  # and reads t, so t is read even when no statement does.
+  RESCUE = "rescue Stop\nt - 1".freeze
 
   # The loop a looped method starts with. Its body is a statement
   # that can end its pass, then a flat one.
@@ -73,7 +93,7 @@ class MethodGrammar
   HOLDERS = {
     while: "w = 0\nwhile w < 1\n%<held>s\nw += 1\nend",
     until: "w = 0\nuntil w > 0\n%<held>s\nw += 1\nend",
-    for: "for w in [0]\n%<held>s\nend",
+    for: "for _w in [0]\n%<held>s\nend",
     paren: "t += (%<held>s\n1)",
     interpolation: "t += \"\#{%<held>s\n1}\".size"
   }.freeze
@@ -85,10 +105,14 @@ class MethodGrammar
   # With reuse: true its leaves can repeat. With rescued: true its
   # own rescue catches its raises. With first: one of FIRSTS'
   # names, eg :loop, its first statement is one of that kind; with
-  # none, it has no such first statement.
-  def initialize(seed, reuse: false, rescued: false, first: nil)
+  # none, it has no such first statement. With case_leaves: true
+  # its predicates are drawn from CASE_LEAVES too.
+  def initialize(seed, reuse: false, rescued: false, first: nil,
+                 case_leaves: false)
     @random = Random.new(seed)
-    @leaves = 0
+    @params = 0
+    @reusable = []
+    @conditions = case_leaves ? CONDITIONS + CASE_LEAVES : CONDITIONS
     @reuse = reuse
     @rescued = rescued
     @first = first
@@ -100,7 +124,7 @@ class MethodGrammar
   # first, when given, a statement of that kind of FIRSTS before
   # them. Its value is t. Rescued, half the
   # time its value is its last statement's instead, which can
-  # leave, and a rescue of Stop gives -1.
+  # leave, and a rescue of Stop gives t - 1.
   def source
     top = FLAT.merge(NESTING)
     statements = Array.new(TOPS.fetch(@reuse)) { statement(top) }
@@ -112,10 +136,10 @@ class MethodGrammar
 
   private
 
-  # The module Snippet whose run's parameters are the leaves so
+  # The module Snippet whose run's parameters are those drawn so
   # far, its body after t = 0.
   def snippet(body)
-    params = Array.new(@leaves) { "p#{_1}" }.join(', ')
+    params = Array.new(@params) { "p#{_1}" }.join(', ')
     <<~RUBY
       module Snippet
         class Stop < StandardError; end
@@ -135,19 +159,25 @@ class MethodGrammar
     format(template, names.to_h { [_1.to_sym, send(:"#{_1}_piece")] })
   end
 
-  # A leaf: with reuse, once there is one, half the time a
+  # A leaf: with reuse, once there is one, half the time a leaf's
   # parameter already drawn; else the next parameter.
   def leaf_piece
-    return reused_piece if @reuse && @leaves.positive? &&
+    return reused_piece if @reuse && @reusable.any? &&
                            @random.rand(2).zero?
 
-    @leaves += 1
-    "p#{@leaves - 1}"
+    fresh_piece.tap { @reusable << _1 }
   end
 
-  # A parameter already drawn, any of them.
+  # The next parameter, never one already drawn. Alone, eg as a
+  # case's subject, it is never reused, as only a leaf's is.
+  def fresh_piece
+    @params += 1
+    "p#{@params - 1}"
+  end
+
+  # A leaf's parameter already drawn, any of them.
   def reused_piece
-    "p#{@random.rand(@leaves)}"
+    @reusable[@random.rand(@reusable.size)]
   end
 
   # The first leaf of a predicate.
@@ -158,7 +188,7 @@ class MethodGrammar
 
   # A predicate of an if or unless.
   def cond_piece
-    statement(CONDITIONS.to_h { [_1, _1] })
+    statement(@conditions.to_h { [_1, _1] })
   end
 
   # A statement that leaves the method.

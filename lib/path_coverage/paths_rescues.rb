@@ -1,3 +1,5 @@
+require_relative 'paths_regions'
+
 module PathCoverage
   # How a begin with a rescue forks its flow. PathsWays includes
   # it. The begin is a scope. Its body either completes, or a
@@ -21,8 +23,9 @@ module PathCoverage
         owner = PathsTree.key_at(name)
         bodies = [['body', body], *clauses.map { ['rescue', _1] }]
         bodies.each_with_index.map do |(arm, range), path|
-          PathsTree::Region.new(owner:, range:, arm:, on: [path],
-                                leaf: nil, leaves: nil)
+          PathsRegions::Region.new(owner:, range:, arm:, on: [path],
+                                   leaf: nil, leaves: nil,
+                                   tested: false)
         end
       end
     end

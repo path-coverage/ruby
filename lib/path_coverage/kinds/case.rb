@@ -4,9 +4,11 @@ require_relative 'chain'
 module PathCoverage
   module Kinds
     # A case, its operands its whens' and else's arms, each when
-    # trying its patterns in turn until one matches. Each pattern
-    # is wrapped in a stand-in, which matches the case's subject
-    # against it once, as the case would have.
+    # trying its patterns in turn until one matches. Ruby itself
+    # matches each pattern, or tests it for truth in a case with no
+    # subject, in the code's own frame, so $~ and a private ===
+    # behave as written: the instrumentation only notes which
+    # pattern each try reached and which arm the case took.
     module Case
       extend Base
 
@@ -19,17 +21,10 @@ module PathCoverage
         Chain.ways(node.with(operands: whens), fixed)
       end
 
-      # The inserts that wrap each pattern of a case decision in a
-      # when_match call, its stand-in, which enters and leaves the
-      # decision itself, as the case tries its patterns one by one;
-      # its arms may return or raise, so no leave wraps it.
-      def self.decision_inserts(decision, condition)
-        size = condition.leaves.size
-        condition.leaves.each_with_index.flat_map do |range, index|
-          call = "PathCoverage.when_match(#{decision.inspect}, " \
-                 "#{index}, #{size}, "
-          Rewriter.wrap(call, range, false, :leaf)
-        end
+      # What a case decision's leave call wraps: the whole case, to
+      # its end, as its arms run inside it.
+      def self.trailed(condition)
+        condition.whole
       end
 
       # Its node in a decision's tree from its arms, built in order so
@@ -52,13 +47,21 @@ module PathCoverage
       def self.arm_node(source, arm, matched, (outcomes, leaves))
         condition = arm.body
         body = if condition
-                 DecisionTree.node(source, condition, outcomes,
-                                   leaves)
+                 labelled(DecisionTree.node(source, condition,
+                                            outcomes, leaves))
                end
         matched << body[:cells].map { |cell| cell == true } if body
         cells = body ? matched.last : unmatched(matched, outcomes)
         text = DecisionTree.text_of(source, arm)
         { arm: arm.kind, text:, leaves: arm.leaves, cells:, body: }
+      end
+
+      # body, a when's node, labelled when, as it is written, when
+      # its operator is TRUTHY_WHEN.
+      def self.labelled(body)
+        return body unless body[:operator] == TRUTHY_WHEN
+
+        body.merge(label: 'when')
       end
 
       # Whether each column matched none of its whens' patterns:
@@ -74,15 +77,55 @@ module PathCoverage
         true
       end
 
-      # { pattern range => the opening of its pattern call } for
-      # the patterns of inner, a case nested in a decision whose
-      # leaves are leaves.
+      # { pattern range => the opening of its tried call } for the
+      # patterns of inner, a case whose patterns are among leaves,
+      # decision's. The call notes its pattern reached and gives
+      # back what it is passed, so the case takes the pattern, or a
+      # splat's items, as written.
       def self.calls(decision, inner, leaves)
         inner.leaves.to_h do |range|
           index = leaves.index(range)
           [range,
-           "PathCoverage.pattern(#{decision.inspect}, #{index}, "]
+           "PathCoverage.tried(#{decision.inspect}, #{index}, "]
         end
+      end
+
+      # The inserts besides its patterns' calls for inner, a case
+      # in decision: a took first in each when arm with statements,
+      # noting the pattern last reached matched before the arm
+      # runs; a missed after the last pattern, which gives no
+      # patterns, noting the pattern last reached did not match;
+      # and a settled around the whole, noting the match of a when
+      # arm with no statements, which neither notes. A case that
+      # is decision itself decides it in took and missed, as its
+      # arms may leave; one nested in a decision's leaf only notes
+      # its patterns' outcomes, for that decision to decide.
+      def self.inserts(decision, inner, _at, _commands)
+        called = [decision.inspect, inner.site ? '' : '_within']
+        whens = inner.operands.select(&:body)
+        settled = "PathCoverage.settled(#{decision.inspect}, "
+        [*took_inserts(whens, called),
+         missed_insert(whens.last, called),
+         *Rewriter.wrap(settled, inner.whole, :bare, :kind)]
+      end
+
+      # A took call, a statement of its own, first in each of whens
+      # with statements, called being [the decision's name, the
+      # calls' suffix]. It is outside the reach of the arm's first
+      # statement, as the case is decided before its arm runs.
+      def self.took_inserts(whens, (name, suffix))
+        rank = [Float::INFINITY, Rewriter::LAYERS.index(:arm)]
+        whens.select(&:extent).map do |arm|
+          call = "PathCoverage.took#{suffix}(#{name}); "
+          [arm.extent.begin, call, rank]
+        end
+      end
+
+      # A missed call after the last pattern of last, a case's last
+      # when, called being [the decision's name, the calls' suffix].
+      def self.missed_insert(last, (name, suffix))
+        call = ", *PathCoverage.missed#{suffix}(#{name})"
+        [last.body.extent.end, call, [0, Rewriter::LAYERS.index(:leaf)]]
       end
     end
   end

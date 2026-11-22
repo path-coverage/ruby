@@ -1,3 +1,5 @@
+require_relative 'evaluated'
+
 module PathCoverage
   # The lists of statements a method's flow has rows for: a def's
   # body, the arms of each decision in it whose arms are statements,
@@ -96,14 +98,25 @@ module PathCoverage
       end
     end
 
-    # node's children outside its arms of statements: all of
-    # them for a node with none, else its predicate, and a
-    # case's patterns too.
+    # node's children outside its arms of statements: all those
+    # that can run for a node with none, so none of a defined?'s,
+    # else its predicate; for a case, its subject, when it has one,
+    # and its patterns.
     def heads(node)
-      return node.compact_child_nodes if arms_of(node).empty?
+      return Evaluated.children(node) if arms_of(node).empty?
       return [node.predicate] unless node.type == :case_node
 
-      [node.predicate, *node.conditions.flat_map(&:conditions)]
+      node.compact_child_nodes.flat_map { case_heads(_1) }
+    end
+
+    # The heads among child, a child of a case: a when's patterns,
+    # none of its else, or else child itself, its subject.
+    def case_heads(child)
+      case child.type
+      when :when_node then child.conditions
+      when :else_node then []
+      else [child]
+      end
     end
 
     # The statements of node's arms, then's before else's; none

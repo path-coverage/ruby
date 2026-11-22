@@ -293,11 +293,13 @@ is false. It is named at its keyword, and its extent is its keyword to
 the end of its predicate, so a decision inside an arm keeps its own button.
 An `elsif` is a decision of its own.
 
-A `case` with a subject is a decision whose leaves are its `when` patterns,
-tried in order until one matches. Each pattern is wrapped in a stand-in
-whose `===` calls the pattern's `===` once, exactly as the `case` would,
-and notes whether it matched. A `case` with no subject, or with a splat
-among its patterns, is no decision.
+A `case` is a decision whose leaves are its `when` patterns, tried in
+order until one matches: matched against its subject, or, with no
+subject, tested for truth. A splat, eg `when *sizes`, is one leaf, which
+matches when any of its items does. Ruby itself matches every pattern, in
+the method's own frame, so a Regexp pattern sets `$~` and a private `===`
+is called, as without coverage. The instrumentation notes only which
+pattern each try reached and which arm the `case` took.
 
 A call to `any?` `all?` `none?` `find` `detect` `find_index`
 `take_while` `select` `filter` `reject` `partition` `count` or
@@ -467,13 +469,23 @@ decided there, so an arm that returns or raises still counts it.
 Each statement that is no decision gets a reach call before it, counting
 its run, for its flow's row.
 
-A command call such as `ok? id` (after `and`) is not valid as a bare
-argument, so that leaf alone gets parentheses of its own, and so does a
-whole `and` or `or` inside its leave call. Nothing else does:
-parentheses make a statement, and a statement on a continuation line gives
-that line a line-coverage count of its own, which changes SimpleCov's line
-totals. So a command call, or an `and` or `or`, written over several lines
-can add to SimpleCov's relevant lines; nothing else does.
+A leaf that is not valid as a bare argument, eg the command call `ok? id`,
+`not ok`, or `x in [1, 2]`, gets parentheses of its own, Prism deciding
+which leaves need them, and so does a whole `and` or `or` inside its leave
+call. A flip-flop, eg `(i == 3)..(i == 5)`, is one only in a condition,
+so its leaf is passed as a ternary's predicate, `((leaf) ? true : false)`,
+and keeps its state. Nothing else gets parentheses: they make a statement,
+and a statement on a continuation line gives that line a line-coverage
+count of its own, which changes SimpleCov's line totals. So such a leaf
+written over several lines can add to SimpleCov's relevant lines; nothing
+else does.
+
+Code that never runs is never instrumented: the operand of `defined?` is
+no decision and gets no call, so `defined?(x ||= 1)` still answers
+`"assignment"`. A covered file is read in its own source encoding, its
+magic comment's or UTF-8, and its text reaches the reports as UTF-8. A
+covered file that does not parse is left for Ruby to load, raising its own
+`SyntaxError`.
 
 `record` counts whether its value was truthy or falsy, and notes it on the
 decision's current path; `enter` starts that path, and `leave` counts it.
@@ -490,8 +502,8 @@ the run never loaded are read and parsed then.
 ## Roadmap
 
 Decisions covered now: `&&`, `||`, `and`, `or`, the ternary `?:`,
-`if`/`elsif`/`else` and `unless` (modifiers included), `case`/`when`
-with a subject, and the block methods `any?` `all?` `none?` `find`
+`if`/`elsif`/`else` and `unless` (modifiers included), `case`/`when`,
+and the block methods `any?` `all?` `none?` `find`
 `detect` `find_index` `take_while` `select` `filter` `reject`
 `partition` `count` `filter_map`, the writes `||=` and `&&=`, and `&.`
 safe-navigation chains. Method paths cover every decision in a method,
@@ -504,7 +516,7 @@ Next:
     with blocks of more than one expression
   - `fetch(k, default)`, `dig`, `Hash#[]` with a default: present vs default
   - `x || default` in value context: nil vs not nil
-  - `case` with no subject, and `case`/`in` patterns
+  - `case`/`in` patterns
   - regex matches: nil vs MatchData
 - `treat 'methods_of', as: :truthy`, so each call to it counts as a
   leaf that is only truthy, as `Foo.new` is, and a run where it returns

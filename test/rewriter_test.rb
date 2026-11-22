@@ -169,10 +169,12 @@ class RewriterTest < TidTest
 
   test '6D1Ke5', %w(
   | Example: case x when 1, 2 ... else ... end
-  | Each pattern (1 and 2) is wrapped in a when_match call.
-  | The when_match call is a stand-in for its pattern.
-  | The stand-ins enter and leave the decision themselves.
-  | So nothing wraps the case, or its subject x.
+  | Each pattern (1 and 2) is wrapped in a tried call, which gives
+  | it back, so Ruby matches it as written.
+  | A missed call after the last pattern gives no patterns.
+  | A took call starts the when arm, deciding the case there.
+  | A settled call, then a leave call that enters first, wrap the
+  | whole case, to its end. Nothing is inserted on a line of its own.
   ) do
     source = <<~RUBY
       def kind(x)
@@ -184,21 +186,18 @@ class RewriterTest < TidTest
         end
       end
     RUBY
-    small = condition('when', 28...29, 31...32, extent: 28...32)
-    choice = condition(
-      'case', arm(:when, 37...43, small), arm(:else, 55...61),
-      extent: 14...20
-    )
-    decisions = { 'k.rb:2:2' => choice }
+    decisions = PathCoverage::Manifest.decisions(source, 'k.rb')
     expected = [
       'def kind(x)',
-      '  case x',
-      '  when PathCoverage.when_match("k.rb:2:2", 0, 2, 1), ' \
-      'PathCoverage.when_match("k.rb:2:2", 1, 2, 2)',
-      '    :small',
+      '  PathCoverage.leave(PathCoverage.enter("k.rb:2:2", 2), ' \
+      'PathCoverage.settled("k.rb:2:2", case x',
+      '  when PathCoverage.tried("k.rb:2:2", 0, 1), ' \
+      'PathCoverage.tried("k.rb:2:2", 1, 2), ' \
+      '*PathCoverage.missed("k.rb:2:2")',
+      '    PathCoverage.took("k.rb:2:2"); :small',
       '  else',
       '    :other',
-      '  end',
+      '  end))',
       'end',
       ''
     ].join("\n")

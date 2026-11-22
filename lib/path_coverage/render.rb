@@ -6,6 +6,7 @@ require_relative 'json_reports'
 require_relative 'manifest'
 require_relative 'paths_report'
 require_relative 'post'
+require_relative 'report_text'
 require_relative 'decision_paths'
 require_relative 'within_methods'
 
@@ -90,7 +91,7 @@ module PathCoverage
       lines = Gaps.lines(operands, paths:, texts:, outside:)
       ruled = PathsContext.ruled_out(files, config, paths, reached)
       lines += Gaps.ruled_by_method(ruled, texts)
-      lines.each { |line| puts line }
+      ReportText.utf8(lines).each { |line| puts line }
     end
 
     # Runs the reporters chosen in config from the JSON reports

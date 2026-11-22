@@ -1,5 +1,6 @@
 require_relative 'condition'
 require_relative 'kinds'
+require_relative 'rewriter_marks'
 require_relative 'rewriter_nested'
 
 module PathCoverage
@@ -9,110 +10,15 @@ module PathCoverage
   module Rewriter
     # Returns source with each operand in decisions wrapped in a
     # record call, each decision as a whole in a leave call that
-    # enters it first, then the inserts of marks, as mark_inserts
-    # gives them. Only text is inserted, never a newline, so
-    # backtrace line numbers still match the file on disk.
+    # enters it first, then the inserts of marks, as
+    # RewriterMarks.inserts gives them. Only text is inserted, never
+    # a newline, so backtrace line numbers still match the file on
+    # disk.
     def self.rewrite(source, decisions, marks = {})
       inserts = decisions.flat_map do |decision, condition|
         decision_inserts(decision, condition)
       end
-      apply(source.dup, inserts + mark_inserts(marks))
-    end
-
-    # The inserts of marks, a hash. Each key is optional, and a
-    # missing key marks nothing. reaches is { name => offset }:
-    # each statement there gets a reach call before it, counting
-    # its runs. passes is { name => offset }: each loop body there
-    # gets a pass call first. entries is { name => offset }: each
-    # method's entry is reached there, outermost, before any
-    # statement's reach at the same place. completions is { rescue
-    # fork's name => where }: each body completing is noted there.
-    # rescues is { [fork's name, number] => offset }: each rescue
-    # running is noted there. values is { fork's name => byte
-    # range }: each rescue modifier's rescue running is noted
-    # there.
-    def self.mark_inserts(marks)
-      reach_inserts(marks.fetch(:reaches, {})) +
-        pass_inserts(marks.fetch(:passes, {})) +
-        reach_inserts(marks.fetch(:entries, {}), :entry) +
-        completed_inserts(marks.fetch(:completions, {})) +
-        rescued_inserts(marks.fetch(:rescues, {})) +
-        ran_inserts(marks.fetch(:values, {}))
-    end
-
-    # Example: { "k.rb:3:18" => 25...26 } wraps bytes 25...26.
-    # The inserts that wrap the rescue of each rescue modifier in
-    # values, { fork's name => its byte range }, in a ran call. The
-    # call keeps the rescue's value, and notes that its rescue 1
-    # ran.
-    def self.ran_inserts(values)
-      values.flat_map do |name, range|
-        rank = [range.size, LAYERS.index(:completed)]
-        call = "PathCoverage.ran(#{name.inspect}, 1, ("
-        [[range.begin, call, rank], [range.end, '))', rank, :close]]
-      end
-    end
-
-    # Example: { ["k.rb:4:2", 1] => 52 } puts a rescued call at 52.
-    # The inserts that put a rescued call after the header of each
-    # rescue in rescues, { [fork's name, its number] => offset }.
-    # The call is a statement of its own, the first its rescue
-    # runs.
-    def self.rescued_inserts(rescues)
-      rank = [Float::INFINITY, LAYERS.index(:reach)]
-      rescues.map do |(name, number), at|
-        call = "; PathCoverage.rescued(#{name.inspect}, #{number})"
-        [at, call, rank]
-      end
-    end
-
-    # Example: { "k.rb:4:2" => 30...43 } wraps bytes 30...43.
-    # The inserts that note each body of completions completing.
-    # completions is { rescue fork's name => where }. A byte range
-    # is a last statement, wrapped in a completed call that keeps
-    # its value, inside any reach before it. A byte offset is an
-    # empty body. It gets a completed call of nil, a statement of
-    # its own, because the body's value is nil either way.
-    def self.completed_inserts(completions)
-      completions.flat_map do |name, at|
-        call = "PathCoverage.completed(#{name.inspect}, "
-        next [[at, "#{call}nil); ", own_rank]] unless at.is_a?(Range)
-
-        rank = [at.size, LAYERS.index(:completed)]
-        [[at.begin, "#{call}(", rank], [at.end, '))', rank, :close]]
-      end
-    end
-
-    # The rank of a completed call that is a statement of its own,
-    # for an empty body. It is inside any reach at the same place.
-    def self.own_rank = [Float::INFINITY, LAYERS.index(:completed)]
-
-    # Example: { "k.rb:4:16" => 60 } puts a pass call at 60.
-    # The inserts that put a pass call, a statement of its own,
-    # first in each loop body in passes, { name => offset }. It
-    # comes before the reach of a row at the same place, so the
-    # row is a step of the pass.
-    def self.pass_inserts(passes)
-      rank = [Float::INFINITY, LAYERS.index(:pass)]
-      passes.map do |name, at|
-        [at, "PathCoverage.pass(#{name.inspect}); ", rank]
-      end
-    end
-
-    # Example: { "k.rb:2:2" => 18 } puts a reach call at 18.
-    # The inserts that put a reach call, a statement of its
-    # own, before each statement in reaches, outside all else
-    # there, in layer. A statement reached by
-    # its byte range, eg an endless def's body, is wrapped in
-    # parentheses with its call, being one expression.
-    def self.reach_inserts(reaches, layer = :reach)
-      rank = [Float::INFINITY, LAYERS.index(layer)]
-      reaches.flat_map do |name, at|
-        call = "PathCoverage.reach(#{name.inspect}); "
-        next [[at, call, rank]] unless at.is_a?(Range)
-
-        [[at.begin, "(#{call}", rank], [at.end, ')', rank, :close]]
-      end
+      apply(source.dup, inserts + RewriterMarks.inserts(marks))
     end
 
     # The inserts for one decision, as its kind gives them, eg its
@@ -135,9 +41,18 @@ module PathCoverage
         call = nested.fetch(range) { record_call(decision, i) }
         next [] unless call
 
-        wrap(call, range, condition.commands.include?(range), :leaf)
+        wrap(call, range, passing(condition, range), :leaf)
       end
       records + RewriterNested.inserts(decision, condition)
+    end
+
+    # How the leaf of condition at range is passed to its call, as
+    # FORMS has it: tested for a flip-flop, grouped for a command
+    # call, else bare.
+    def self.passing(condition, range)
+      return :tested if condition.flip_flops.include?(range)
+
+      condition.commands.include?(range) ? :grouped : :bare
     end
 
     WORD_OPERATORS = %w[and or].freeze
@@ -154,7 +69,8 @@ module PathCoverage
       wrapped = Kinds.of(condition.operator).trailed(condition)
       nested = wrapped.is_a?(Condition)
       word = nested && WORD_OPERATORS.include?(wrapped.operator)
-      wrap(call, nested ? wrapped.extent : wrapped, word, :decision)
+      form = word ? :grouped : :bare
+      wrap(call, nested ? wrapped.extent : wrapped, form, :decision)
     end
 
     # The opening of the record call around operand index of
@@ -167,18 +83,30 @@ module PathCoverage
     # between inserts wrapping the same range: a leaf's call, a
     # nested kind's call around its whole, eg end_items, a decision's
     # leave, a rescue body's last statement's completed, a
-    # statement's reach, a loop's pass, and a method's entry.
-    LAYERS = %i[leaf kind decision completed reach pass entry].freeze
+    # statement's reach, a case arm's took, a loop's pass, and a
+    # method's entry.
+    LAYERS = %i[
+      leaf kind decision completed reach arm pass entry
+    ].freeze
 
-    # The two inserts that wrap the code at range in call. Their
-    # order, [size, rank], nests them among inserts at the same
-    # offset: the longer range outside, the rank of layer in
-    # LAYERS breaking a tie. A command call is parenthesised, as
-    # it is no bare argument; nothing else is, since parentheses
-    # make a statement, which gives its line a line-coverage
-    # count of its own.
-    def self.wrap(call, range, command, layer)
-      open, close = command ? ['(', '))'] : ['', ')']
+    # The ways a wrap passes the code at its range to its call:
+    # bare; grouped, in parentheses, as code that is no bare
+    # argument must be, eg a command call; or tested, as a ternary's
+    # predicate, as a flip-flop must be, which only a condition
+    # keeps one, the leaf being tested for truth either way. Only
+    # these two add parentheses, which make a statement, giving its
+    # line a line-coverage count of its own.
+    FORMS = {
+      bare: ['', ')'], grouped: ['(', '))'],
+      tested: ['(', ') ? true : false)']
+    }.freeze
+
+    # The two inserts that wrap the code at range in call, passed
+    # in form, one of FORMS. Their order, [size, rank], nests them
+    # among inserts at the same offset: the longer range outside,
+    # the rank of layer in LAYERS breaking a tie.
+    def self.wrap(call, range, form, layer)
+      open, close = FORMS.fetch(form)
       order = [range.size, LAYERS.index(layer)]
       [
         [range.begin, call + open, order],

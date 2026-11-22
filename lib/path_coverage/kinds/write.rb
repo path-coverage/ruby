@@ -39,9 +39,9 @@ module PathCoverage
         name = decision.inspect
         written = "PathCoverage.written_at(#{name}, #{at}, #{ran}, "
         settle = "PathCoverage.settle(#{name}, #{at}, #{!ran}, "
-        command = commands.include?(arm.extent)
-        Rewriter.wrap(settle, inner.extent, false, :kind) +
-          Rewriter.wrap(written, arm.extent, command, :leaf)
+        form = commands.include?(arm.extent) ? :grouped : :bare
+        Rewriter.wrap(settle, inner.extent, :bare, :kind) +
+          Rewriter.wrap(written, arm.extent, form, :leaf)
       end
     end
   end

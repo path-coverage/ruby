@@ -21,16 +21,43 @@ module PathCoverage
   end
 
   # The call rewritten code makes around a case's pattern, the
-  # index-th of size at decision; returns the pattern's stand-in.
-  def self.when_match(decision, index, size, pattern)
-    @recorder.when_match(decision, index, size, pattern)
+  # index-th leaf of decision, noting it reached; returns pattern
+  # unchanged, for the case to match or test as written.
+  def self.tried(decision, index, pattern)
+    @recorder.tried(decision, index, pattern)
   end
 
-  # The call rewritten code makes around the pattern of a case
-  # nested in decision, the decision's index-th leaf; returns the
-  # pattern's stand-in.
-  def self.pattern(decision, index, pattern)
-    @recorder.pattern(decision, index, pattern)
+  # The call rewritten code makes first in a when arm of a case
+  # that is decision, noting its pattern matched and deciding it.
+  def self.took(decision)
+    @recorder.took(decision)
+  end
+
+  # The call rewritten code splats after the last pattern of a case
+  # that is decision, noting no pattern matched and deciding it;
+  # returns no patterns.
+  def self.missed(decision)
+    @recorder.missed(decision)
+  end
+
+  # The call rewritten code makes first in a when arm of a case in
+  # decision's leaf, noting its pattern matched.
+  def self.took_within(decision)
+    @recorder.took_within(decision)
+  end
+
+  # The call rewritten code splats after the last pattern of a case
+  # in decision's leaf, noting no pattern matched; returns no
+  # patterns.
+  def self.missed_within(decision)
+    @recorder.missed_within(decision)
+  end
+
+  # The call rewritten code makes around a case in decision, noting
+  # a when arm with no statements matched; returns value, the
+  # case's, unchanged.
+  def self.settled(decision, value)
+    @recorder.settled(decision, value)
   end
 
   # The call rewritten code makes around the right side of a

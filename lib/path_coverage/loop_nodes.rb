@@ -1,3 +1,5 @@
+require_relative 'evaluated'
+
 module PathCoverage
   # The loops in a method's Prism tree, as MethodLoops and
   # LoopForks take them. Its blocks, lambdas, whiles, untils and
@@ -14,7 +16,7 @@ module PathCoverage
     # Every def under node, outermost first.
     def self.defs(node)
       found = node.type == :def_node ? [node] : []
-      found + node.compact_child_nodes.flat_map { defs(_1) }
+      found + Evaluated.children(node).flat_map { defs(_1) }
     end
 
     # Every loop under node, in the order they start, but none
@@ -23,7 +25,7 @@ module PathCoverage
       return [] if node.nil? || node.type == :def_node
 
       own = loop?(node) ? [node] : []
-      own + node.compact_child_nodes.flat_map { loops_in(_1) }
+      own + Evaluated.children(node).flat_map { loops_in(_1) }
     end
 
     # True for node when it is a loop: one of LOOPS, or a begin
@@ -41,7 +43,7 @@ module PathCoverage
       return true if node.type == :retry_node
       return false if node.type == :begin_node && node.rescue_clause
 
-      node.compact_child_nodes.any? { retries?(_1) }
+      Evaluated.children(node).any? { retries?(_1) }
     end
 
     # The location a loop is named by. A begin that starts at its

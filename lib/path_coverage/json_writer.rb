@@ -1,6 +1,7 @@
 require 'json'
 require_relative 'kinds'
 require_relative 'measured_by'
+require_relative 'report_text'
 
 module PathCoverage
   # The base reporter: the result as raw JSON, which every
@@ -43,7 +44,7 @@ module PathCoverage
       report.merge!(lists(parts), counted(parts), kept(parts))
       report['kinds'] = Kinds.names
       report['measured_by'] = MeasuredBy.versions
-      JSON.pretty_generate(report)
+      JSON.pretty_generate(ReportText.utf8(report))
     end
 
     # { "reached" =>, "loops" =>, "max_paths" => } of parts'

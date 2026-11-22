@@ -63,9 +63,9 @@ module PathCoverage
         enter = "PathCoverage.enter(#{name}, #{leaves.size})"
         call = "PathCoverage.leave(#{enter}, "
         extent = condition.extent
-        command = condition.commands.include?(extent)
+        form = condition.commands.include?(extent) ? :grouped : :bare
         presents(decision, leaves) +
-          Rewriter.wrap(call, extent, command, :decision)
+          Rewriter.wrap(call, extent, form, :decision)
       end
 
       # The inserts wrapping each of leaves, a &. chain decision's,
@@ -73,7 +73,7 @@ module PathCoverage
       def self.presents(decision, leaves)
         leaves.each_with_index.flat_map do |range, index|
           opening = present(decision, index, 0)
-          Rewriter.wrap(opening, range, false, :leaf)
+          Rewriter.wrap(opening, range, :bare, :leaf)
         end
       end
 

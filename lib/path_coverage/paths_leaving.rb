@@ -1,3 +1,5 @@
+require_relative 'paths_regions'
+
 module PathCoverage
   # How ways leave a flow. PathsWays includes it. A return or a
   # throw returns, and no rescue catches it. A raise or a fail
@@ -14,7 +16,7 @@ module PathCoverage
     # by, eg return or raise.
     def leaving(key)
       decision = @decisions.fetch(@rows[key].decision)
-      regions = PathsTree.regions_of(@source, key, decision)
+      regions = PathsRegions.of(@source, key, decision)
       regions.select(&:leaves).flat_map do |region|
         region.on.map { [_1, region.leaves] }
       end.to_h

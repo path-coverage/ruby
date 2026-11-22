@@ -156,14 +156,11 @@ class TidTest < Minitest::Test
   # A decision's condition as the manifest finds it, eg
   # condition('&&', 16...23, 27...35), with commands naming
   # the leaves that are command calls, fixed the leaves that
-  # can have one outcome only, and extent the byte range of the
-  # whole condition.
-  def condition(
-    operator, *operands, commands: [], fixed: {}, extent: nil
-  )
-    PathCoverage::Condition.new(
-      operator:, operands:, commands:, fixed:, extent:
-    )
+  # can have one outcome only, extent the byte range of the
+  # whole condition, and whole that of its node, a case's to its
+  # end, else its extent.
+  def condition(operator, *operands, **members)
+    PathCoverage::Condition.new(operator:, operands:, **members)
   end
 
   # One arm of a ternary as the manifest finds it, eg

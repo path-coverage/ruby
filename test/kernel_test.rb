@@ -87,6 +87,105 @@ class KernelTest < TidTest
     assert_equal expected, json['decisions']
   end
 
+  test '6rTSc1', %w(
+  | a case under path coverage matches each pattern exactly as
+  | written, in the method's own frame: a Regexp pattern sets the
+  | method's $~, and a pattern whose === is private still matches;
+  | each case's paths are recorded as it runs
+  ) do |t|
+    t.write(<<~RUBY, 'match.rb')
+      module Match
+        Odd = Class.new { private def ===(n) = n.odd? }.new
+        def self.digits(text)
+          case text
+          when /k(\\d+)/ then $~[1]
+          end
+        end
+        def self.parity(n)
+          case n
+          when Odd then :odd
+          else :even
+          end
+        end
+      end
+    RUBY
+    t.start
+    match = t.load('match.rb')::Match
+    values = [match.digits('k42'), match.digits('x'),
+              match.parity(3), match.parity(2)]
+    assert_equal ['42', nil, :odd, :even], values
+    both = { [true] => 1, [false] => 1 }
+    paths = PathCoverage.recorder.decision_paths
+    assert_equal [both, both],
+                 paths.values_at('match.rb:4:4', 'match.rb:9:4')
+  end
+
+  test '6rTSc2', %w(
+  | a covered file in a source encoding other than UTF-8, named by
+  | its magic comment, is read in that encoding: the gaps name its
+  | decisions where Ruby does, and the source report holds its text
+  | as UTF-8, each character as written
+  ) do |t|
+    big5 = "\xA7\x41".b # Big5 for the character U+4F60
+    t.write("# encoding: big5\nmodule Greet\n  def self.hi(loud) = " \
+            "loud ? '#{big5}!' : '#{big5}'\nend\n".b, 'greet.rb')
+    t.start
+    t.load('greet.rb')::Greet.hi(true)
+    expected = "greet.rb:3:27 path never taken: `loud` false\n"
+    assert_output(expected) { t.report }
+    written = File.read("#{t.dir}/path_coverage.source.json")
+    lines = JSON.parse(written)['files']['greet.rb']['lines']
+    you = "\u{4F60}"
+    assert_equal "  def self.hi(loud) = loud ? '#{you}!' : '#{you}'",
+                 lines[2]['text']
+  end
+
+  test '6rTSc3', %w(
+  | a covered file whose bytes its encoding cannot read, which Ruby
+  | could not load, is still reported: each such byte is a character
+  | of its own, U+FFFD in the source report's UTF-8
+  ) do |t|
+    t.write("def bad?(a, b) = a && b # \xFF\n".b, 'bad.rb')
+    t.start
+    assert_output("bad.rb:1:17 never reached\n") { t.report }
+    written = File.read("#{t.dir}/path_coverage.source.json")
+    lines = JSON.parse(written)['files']['bad.rb']['lines']
+    assert_equal "def bad?(a, b) = a && b # \u{FFFD}",
+                 lines[0]['text']
+  end
+
+  test '6rTSc4', %w(
+  | a flip-flop, which only a condition makes one, stays one under
+  | path coverage, its state kept from one pass of a block to the
+  | next: (i == 3)..(i == 5) turns on at 3 and off after 5
+  ) do |t|
+    t.write(<<~RUBY, 'window.rb')
+      module Window
+        def self.of(xs) = xs.select { |i| true if (i == 3)..(i == 5) }
+      end
+    RUBY
+    t.start
+    assert_equal [3, 4, 5], t.load('window.rb')::Window.of(1..8)
+    paths = PathCoverage.recorder.decision_paths['window.rb:2:41']
+    assert_equal({ [true] => 3, [false] => 5 }, paths)
+  end
+
+  test '6rTSc5', %w(
+  | with && ignored, an && of a flip-flop and another leaf is one
+  | leaf of its if, and still a condition, so its flip-flop stays
+  | one under path coverage
+  ) do |t|
+    t.write(<<~RUBY, 'odd.rb')
+      module Odd
+        def self.of(xs)
+          xs.select { |i| true if ((i == 3)..(i == 6)) && i.odd? }
+        end
+      end
+    RUBY
+    t.start { ignore '&&' }
+    assert_equal [3, 5], t.load('odd.rb')::Odd.of(1..8)
+  end
+
   test '6rTS42', %w(
   | a ternary's path is recorded as it runs, so one whose
   | predicate was only ever true lists its false path as a gap

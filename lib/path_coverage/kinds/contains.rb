@@ -13,6 +13,12 @@ module PathCoverage
 
       OPERATORS = [CONTAINS].freeze
 
+      # Its leaf, the last operand, whose outcome is its value's
+      # truthiness.
+      def self.truthy_operands(condition)
+        [condition.operands.last]
+      end
+
       # The ways node can be evaluated: each way of every one of
       # the decisions inside it, then each way of the leaf itself, its
       # value the whole's.

@@ -2,6 +2,12 @@ module PathCoverage
   # The operators whose predicate picks an arm.
   CHOICES = %w[?: if unless].freeze
 
+  # The operator of a when in a case with no subject: its patterns
+  # are tested for truth, as an ||'s operands are, where a when's
+  # in a case with a subject are matched against it. Its label is
+  # when, as it is written.
+  TRUTHY_WHEN = 'when truthy'.freeze
+
   # The operator of a safe-navigation chain, eg user&.account.
   SAFE = '&.'.freeze
 
@@ -77,13 +83,17 @@ module PathCoverage
   # The members a Condition need not be given: no command-call
   # or fixed leaves, no extent and no site.
   CONDITION_OPTIONAL = {
-    commands: [].freeze, fixed: {}.freeze, extent: nil, site: nil
+    commands: [].freeze, flip_flops: [].freeze, fixed: {}.freeze,
+    extent: nil, site: nil
   }.freeze
 
   # One decision's condition as the manifest found it: its operator
   # and its operands, each the byte range of a leaf or a nested
   # Condition. A decision's commands are the byte ranges of its
-  # leaves that are command calls, eg `ok? id`; its fixed are
+  # leaves that are command calls, eg `ok? id`; its flip_flops are
+  # the byte ranges of its leaves that are flip-flops, eg
+  # (i == 3)..(i == 5), which only a condition makes one, each
+  # through any parentheses, ! or not around it; its fixed are
   # { byte range => :truthy } for leaves that can have that one
   # outcome only, eg `Clock.new`. Its extent is the byte range
   # of the whole condition as written, eg a ternary's from its
@@ -92,14 +102,22 @@ module PathCoverage
   # decision of, the same in every parse of the same source, so
   # that node, and no other starting where it does, is known as
   # the decision; nil for a Condition that is no decision of its
-  # own, eg one nested in another's leaf, which no node is.
+  # own, eg one nested in another's leaf, which no node is. Its
+  # whole is the byte range of its node from start to end: its
+  # extent, but for a case, whose extent ends at its subject while
+  # its arms run on to its end, so that what wraps the case as a
+  # whole can.
   Condition = Data.define(
-    :operator, :operands, :commands, :fixed, :extent, :site
+    :operator, :operands, :commands, :flip_flops, :fixed, :extent,
+    :whole, :site
   ) do
     # A condition of operator and operands, each member of
-    # CONDITION_OPTIONAL given, or else its default.
+    # CONDITION_OPTIONAL given, or else its default; whole, when
+    # not given, its extent.
     def initialize(operator:, operands:, **given)
-      super(operator:, operands:, **CONDITION_OPTIONAL, **given)
+      members = CONDITION_OPTIONAL.merge(given)
+      whole = members.fetch(:whole) { members[:extent] }
+      super(operator:, operands:, **members.except(:whole), whole:)
     end
 
     # The byte range of every leaf operand, left to right, a

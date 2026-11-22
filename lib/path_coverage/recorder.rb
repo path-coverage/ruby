@@ -14,10 +14,11 @@ module PathCoverage
     include RecorderWrites
 
     # One evaluation's way through its decision: the outcome of
-    # each leaf, nil for one not yet, or never, reached; and
-    # whether it witnesses no path, as when a block method's
-    # block was never called.
-    Trail = Struct.new(:decision, :outcomes, :unwitnessed)
+    # each leaf, nil for one not yet, or never, reached; whether it
+    # witnesses no path, as when a block method's block was never
+    # called; and the index of a case pattern reached whose
+    # outcome is not yet known, nil for none.
+    Trail = Struct.new(:decision, :outcomes, :unwitnessed, :pending)
 
     # Starts with no outcomes, decision paths or reaches counted.
     def initialize
@@ -95,11 +96,14 @@ module PathCoverage
     # leaves, took trail's later outcomes, so trail's path is
     # not counted; the stack is cleared down to trail either
     # way. An unwitnessed trail's path is not counted either.
-    # A counted path is a step of its call's way.
+    # A counted path is a step of its call's way. A trail already
+    # left, as a case is when its arm is taken, is left once only.
     def leave(trail, value)
       stack = trails(trail.decision)
+      return value unless stack.include?(trail)
+
       clean = stack.last.equal?(trail)
-      nil until stack.empty? || stack.pop.equal?(trail)
+      nil until stack.pop.equal?(trail)
       decided(trail) if clean && !trail.unwitnessed
       value
     end
@@ -124,38 +128,6 @@ module PathCoverage
       trail = trails(decision).last
       trail.outcomes[index] = outcome == :truthy if trail
       value
-    end
-
-    # A stand-in for a case's index-th pattern of total: the
-    # case matches its subject against the stand-in, which
-    # matches it against the pattern, once, as the case would
-    # have.
-    WhenMatch = Struct.new(
-      :recorder, :decision, :index, :total, :pattern
-    ) do
-      # Whether pattern matches subject, exactly as pattern says,
-      # noted on the decision's path.
-      def ===(subject)
-        recorder.matched(decision, index, total, pattern === subject)
-      end
-    end
-
-    # The stand-in for pattern, the index-th of size in the case
-    # at decision.
-    def when_match(decision, index, size, pattern)
-      WhenMatch.new(self, decision, index, size, pattern)
-    end
-
-    # Notes whether the index-th of size patterns matched, the
-    # first entering the case's decision, and a match or the last
-    # leaving it, as no more patterns are then tried; returns
-    # matched unchanged.
-    def matched(decision, index, size, matched)
-      enter(decision, size) if index.zero?
-      record(decision, index, matched)
-      last = matched || index == size - 1
-      leave(trails(decision).last, matched) if last
-      matched
     end
   end
 end

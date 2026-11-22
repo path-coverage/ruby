@@ -125,36 +125,75 @@ class RecorderTest < TidTest
   test '8TuB60', %w(
   | Example: case x when 1, 2 then :small when String then :text
   | else :other end
-  | Each pattern, eg 1, is replaced by a stand-in.
-  | Matching x against a stand-in matches x against its
-  | pattern, once.
-  | The stand-in records whether it matched.
-  | The first pattern (1) enters the decision.
-  | A match, or the last pattern (String), leaves it.
-  | So each evaluation's path is counted.
-  | Eg 1 matches the first pattern, so no later one is tried.
-  | The case still picks the same arm, eg :small for 2.
+  | The calls its rewrite makes for x of 1, 2, 'Kp' and :k.
+  | Each pattern reached is passed through tried, which gives it
+  | back, so Ruby matches it as written; reaching a pattern tells
+  | the one before it did not match.
+  | took, first in a when arm, tells the last reached matched, and
+  | decides the case; missed, after the last pattern, tells it did
+  | not, and decides it too. The settled and leave around the case
+  | then do nothing more. So each evaluation's path is counted once.
   ) do
     recorder = PathCoverage::Recorder.new
     decision = 'k.rb:2:2'
-    stand = lambda do |index, pattern|
-      recorder.when_match(decision, index, 3, pattern)
-    end
-    kind = lambda do |x|
-      case x
-      when stand.call(0, 1), stand.call(1, 2) then :small
-      when stand.call(2, String) then :text
-      else :other
+    evaluate = lambda do |reached, ending|
+      trail = recorder.enter(decision, 3)
+      reached.each do |index|
+        assert_equal index, recorder.tried(decision, index, index)
       end
+      recorder.public_send(ending, decision)
+      recorder.leave(trail, recorder.settled(decision, :arm))
     end
-    kinds = [1, 2, 'Kp', :k].map { |x| kind.call(x) }
-    assert_equal %i[small small text other], kinds
+    evaluate.call([0], :took)
+    evaluate.call([0, 1], :took)
+    evaluate.call([0, 1, 2], :took)
+    evaluate.call([0, 1, 2], :missed)
     expected = {
       decision => {
         [true, nil, nil] => 1,
         [false, true, nil] => 1, [false, false, true] => 1,
         [false, false, false] => 1
       }
+    }
+    assert_equal expected, recorder.decision_paths
+  end
+
+  test '8TuB65', %w(
+  | Example: case x when 1 when 2 then :two end, x 1
+  | The first when arm has no statements, so no took starts it.
+  | Its pattern is still pending when the case ends: settled
+  | tells it matched, and returns the case's value unchanged.
+  ) do
+    recorder = PathCoverage::Recorder.new
+    decision = 'k.rb:2:2'
+    trail = recorder.enter(decision, 2)
+    recorder.tried(decision, 0, 1)
+    assert_nil recorder.leave(trail, recorder.settled(decision, nil))
+    expected = { decision => { [true, nil] => 1 } }
+    assert_equal expected, recorder.decision_paths
+  end
+
+  test '8TuB68', %w(
+  | Example: ok && (case x when 1 then true end), ok true, x 2
+  | A case in a leaf of the && notes its pattern as the &&'s leaf 1:
+  | missed_within tells it did not match, and returns no patterns,
+  | but does not decide the &&, which its own leave does, once.
+  | took_within, for x 1, tells it matched.
+  ) do
+    recorder = PathCoverage::Recorder.new
+    decision = 'k.rb:1:0'
+    evaluate = lambda do |ending|
+      trail = recorder.enter(decision, 2)
+      recorder.record(decision, 0, true)
+      recorder.tried(decision, 1, 1)
+      given = recorder.public_send(ending, decision)
+      recorder.leave(trail, :value)
+      given
+    end
+    assert_equal [], evaluate.call(:missed_within)
+    assert_nil evaluate.call(:took_within)
+    expected = {
+      decision => { [true, false] => 1, [true, true] => 1 }
     }
     assert_equal expected, recorder.decision_paths
   end

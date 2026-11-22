@@ -27,6 +27,20 @@ module PathCoverage
       BY_OPERATOR.fetch(operator)
     end
 
+    # The byte range of every leaf of condition whose outcome is its
+    # truthiness, as each kind tells of its own operands, those of
+    # its nested conditions and of its arms' bodies included.
+    def self.truthy_leaves(condition)
+      own = of(condition.operator).truthy_operands(condition)
+      own + condition.operands.flat_map do |operand|
+        case operand
+        when Condition then truthy_leaves(operand)
+        when Arm then operand.body ? truthy_leaves(operand.body) : []
+        else []
+        end
+      end
+    end
+
     # The names of the kinds measured, eg chain for Chain: a
     # report's fingerprint, as runs measuring different kinds
     # list a decision's paths differently.

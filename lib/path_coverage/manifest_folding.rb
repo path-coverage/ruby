@@ -43,6 +43,26 @@ module PathCoverage
     # The one outcome each of a decision's values gives a leaf.
     GIVEN = { [true] => :truthy, [false] => :falsy }.freeze
 
+    # Notes the leaf node, at range, among its decision's commands
+    # when it is no bare argument; and, tested for truth, among its
+    # flip-flops when it is one, and among its fixed leaves when it
+    # can have one outcome only.
+    def note_leaf(node, range, tested:)
+      @notes[:commands] << range if Manifest.bare_less?(node)
+      return unless tested
+
+      @notes[:flip_flops] << range if Manifest.flip_flop?(node)
+      outcome = known_outcome(node)
+      @notes[:fixed][range] = outcome if outcome
+    end
+
+    # The one outcome a leaf tested for truth can have, by its
+    # form or, for a decision of its own, its values; nil when it
+    # can have either.
+    def known_outcome(node)
+      Manifest.fixed_outcome(node) || given_outcome(node)
+    end
+
     # The one outcome the leaf node can have, as the decision it
     # wholly is gives it on every one of its paths, eg :truthy for
     # a select, whose array is truthy; nil when its paths give

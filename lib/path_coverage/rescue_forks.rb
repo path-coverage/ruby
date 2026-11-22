@@ -1,5 +1,6 @@
 require 'prism'
 require_relative 'decision'
+require_relative 'evaluated'
 require_relative 'leaving'
 
 module PathCoverage
@@ -27,6 +28,8 @@ module PathCoverage
 
     # Finds the rescue fork of each def it visits.
     class Found < Prism::Visitor
+      include Evaluated::Visitor
+
       # Starts with no def visited. Forks are named as at path.
       def initialize(path)
         @path = path

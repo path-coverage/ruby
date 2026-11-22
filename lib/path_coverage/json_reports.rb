@@ -4,6 +4,7 @@ require_relative 'paths_gaps'
 require_relative 'console_summary'
 require_relative 'json_writer'
 require_relative 'paths_report'
+require_relative 'report_text'
 require_relative 'source_report'
 require_relative 'within_methods'
 
@@ -61,7 +62,8 @@ module PathCoverage
     def self.write_ways(flows, files, config, tree)
       texts = PathsReport.texts(files)
       lines = PathsGaps.lines(flows, texts, parents_of(tree))
-      File.write(ways_path(config), lines.map { "#{_1}\n" }.join)
+      text = ReportText.utf8(lines).map { "#{_1}\n" }.join
+      File.write(ways_path(config), text)
     end
 
     # { row's decision => its parent's decision } of each row in
@@ -89,7 +91,7 @@ module PathCoverage
     def self.write_source(files, config, decision_paths, flows)
       source = SourceReport.of(files, config, decision_paths, flows)
       path = config.json_path.sub(/\.json\z/, '.source.json')
-      File.write(path, JSON.generate(source))
+      File.write(path, JSON.generate(ReportText.utf8(source)))
     end
 
     # The JSON report's totals, each [taken, possible] paths:

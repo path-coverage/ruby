@@ -9,6 +9,15 @@ module PathCoverage
         ways(node, fixed)
       end
 
+      # The leaves among condition's own operands whose outcome is
+      # their truthiness, so a decision that is the whole of one
+      # gives it its value, and two reads of one unwritten local
+      # give one outcome: none for most, eg a &. receiver's
+      # presence, a block's receiver's items, or a write's target.
+      def truthy_operands(_condition)
+        []
+      end
+
       # Whether its leaves, nested in a decision, need calls of their
       # own in place of record calls; false for most.
       def own_calls?

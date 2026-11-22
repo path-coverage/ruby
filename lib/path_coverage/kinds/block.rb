@@ -12,6 +12,12 @@ module PathCoverage
 
       OPERATORS = BLOCK_PATHS.keys.freeze
 
+      # Its block's body, whose truthiness is each answer; not its
+      # receiver, whose leaf counts items.
+      def self.truthy_operands(condition)
+        [condition.operands.last]
+      end
+
       # A value that holds whatever the path, eg select's array.
       ALWAYS = ->(*) { true }
 
@@ -123,7 +129,7 @@ module PathCoverage
         name = decision.inspect
         begun = "PathCoverage.begin_items(#{name}, #{at})"
         call = "PathCoverage.end_items(#{name}, #{at}, #{begun}, "
-        Rewriter.wrap(call, inner.extent, false, :kind)
+        Rewriter.wrap(call, inner.extent, :bare, :kind)
       end
     end
   end

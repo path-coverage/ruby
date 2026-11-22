@@ -1,5 +1,7 @@
 require 'prism'
 require_relative 'condition'
+require_relative 'evaluated'
+require_relative 'kinds'
 
 module PathCoverage
   # The leaves of a flow whose outcomes cannot differ within one
@@ -8,12 +10,6 @@ module PathCoverage
   # variable's truthiness. Every such read in a call has the same
   # outcome, so a way needing two outcomes of it is no way.
   module StableLeaves
-    # The operators whose leaf operands' outcomes are their
-    # truthiness. A when's leaf is whether its pattern matched, a
-    # &. receiver's whether it was nil, false included in not nil,
-    # and a block method's leaves count items or answers.
-    TRUTHY = (%w[&& and || or] + CHOICES).freeze
-
     # The calls through which code can reach a method's locals
     # and rewrite them out of its sight: a binding, a string eval,
     # or any call by name, which could be either.
@@ -32,31 +28,13 @@ module PathCoverage
     # calls any of REWRITERS.
     def self.of(source, decisions, rows)
       conditions = decisions.values_at(*rows.map(&:decision).compact)
-      ranges = conditions.flat_map { truthy_leaves(_1) }
+      ranges = conditions.flat_map { Kinds.truthy_leaves(_1) }
       return {} if ranges.empty?
 
       method = def_of(source, ranges.first)
       return {} if method.nil?
 
       shared(read_in(method).slice(*ranges))
-    end
-
-    # The leaves of condition, a leaf a byte range, whose outcome
-    # is their truthiness, its nested conditions' included.
-    def self.truthy_leaves(condition)
-      operands = condition.operands
-      own = TRUTHY.include?(condition.operator) ? operands : []
-      own.grep(Range) + operands.flat_map { inner_leaves(_1) }
-    end
-
-    # The truthy leaves of operand, a leaf, a Condition or an Arm:
-    # none for a leaf, which its condition counts, or a plain arm.
-    def self.inner_leaves(operand)
-      case operand
-      when Condition then truthy_leaves(operand)
-      when Arm then operand.body ? truthy_leaves(operand.body) : []
-      else []
-      end
     end
 
     # The innermost def in source holding the bytes range, nil
@@ -73,7 +51,7 @@ module PathCoverage
     # Every def node in node, node itself included.
     def self.defs_in(node)
       own = node.type == :def_node ? [node] : []
-      own + node.compact_child_nodes.flat_map { defs_in(_1) }
+      own + Evaluated.children(node).flat_map { defs_in(_1) }
     end
 
     # { read byte range => local name } of each read in the def
@@ -104,6 +82,8 @@ module PathCoverage
     # another variable; each local written anywhere; and whether
     # any of REWRITERS is called.
     class Reads < Prism::Visitor
+      include Evaluated::Visitor
+
       # Starts outside any block, having noted nothing.
       def initialize
         @reads = {}

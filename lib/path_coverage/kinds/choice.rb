@@ -43,6 +43,11 @@ module PathCoverage
 
       OPERATORS = CHOICES
 
+      # Its predicate, when a leaf, tested for truth.
+      def self.truthy_operands(condition)
+        condition.operands.take(1).grep(Range)
+      end
+
       # What its decision's leave call wraps: an if's or an unless's
       # predicate, a leaf's byte range or a nested Condition, as
       # its path is decided there and its arms are statements that
