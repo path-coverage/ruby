@@ -58,10 +58,12 @@ class AutoTest < TidTest
 
     path = 'source/kata.rb'
     decisions = PathCoverage::Manifest.decisions(source, path)
+    # The child ruby marks no test, so counts under (no test).
+    no_test = ->(n) { listed(n, test: PathCoverage::Tally::NO_TEST) }
     expected = {
       decisions.keys.first => [
-        { 'truthy' => 1, 'falsy' => 0 },
-        { 'truthy' => 1, 'falsy' => 0 }
+        { 'truthy' => no_test.call(1), 'falsy' => no_test.call(0) },
+        { 'truthy' => no_test.call(1), 'falsy' => no_test.call(0) }
       ]
     }
     assert_equal expected,

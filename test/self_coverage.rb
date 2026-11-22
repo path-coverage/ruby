@@ -48,11 +48,14 @@ module SelfCoverage
     group 'test', 'test/**/*.rb'
   end
 
-  # Starts the copy with SETTINGS.
+  # Starts the copy with SETTINGS, each test marked under way by
+  # the copy's Minitest hooks, so its report tells which tests take
+  # which of the gem's paths.
   def self.start
     copy
     require "#{COPY}/path_coverage"
     PathCoverageSelf.start(&SETTINGS)
+    require "#{COPY}/path_coverage/minitest"
   end
 
   # Removes the copy's load hook, once every file of lib/ and

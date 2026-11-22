@@ -6,7 +6,8 @@ class WaysReportTest < TidTest
   | Example: total's call's way, its each block making 2+
   | passes, paid then unpaid, then a return
   | A unit's ways are listed for the JSON report in the order
-  | first taken, each with how many took it: a decision's step
+  | first taken, each with the tally of the calls that took it:
+  | a decision's step
   | its row's at and path, a return's its at alone, and a
   | loop's its at, its path, and the distinct ways its passes
   | took, ordered by their JSON text, as a set has no order.
@@ -15,7 +16,7 @@ class WaysReportTest < TidTest
     unpaid = [['k.rb:5:6', [false]]]
     loop = ['k.rb:4:16', ['2+ items'], Set[paid, unpaid]]
     way = [loop, ['k.rb:9:4']]
-    listed = PathCoverage::WaysReport.taken({ way => 2 })
+    listed = PathCoverage::WaysReport.taken({ way => tally(2) })
     passes = [
       [{ 'at' => '5:06', 'path' => [false] }],
       [{ 'at' => '5:06', 'path' => [true] }]
@@ -26,7 +27,7 @@ class WaysReportTest < TidTest
           'passes' => passes },
         { 'at' => '9:04' }
       ],
-      'count' => 2
+      'tests' => tally(2)
     }]
     assert_equal expected, listed
   end
@@ -44,8 +45,8 @@ class WaysReportTest < TidTest
     block = 'k.rb:4:16'
     way = [[block, ['2+ items'], Set[paid, unpaid]], ['k.rb:9:4']]
     ways = {
-      'k.rb:2:2' => { way => 1 },
-      block => { paid => 1, unpaid => 1 }
+      'k.rb:2:2' => { way => tally(1) },
+      block => { paid => tally(1), unpaid => tally(1) }
     }
     flow = {
       'taken' => PathCoverage::WaysReport.taken(ways['k.rb:2:2']),

@@ -13,13 +13,13 @@ class ConsoleSummaryTest < TidTest
   ) do
     decision_paths = {
       'lib/kata.rb:3:4' => [
-        { path: [true, true], count: 2 },
-        { path: [true, false], count: 1 },
-        { path: [false, nil], count: 0 }
+        { path: [true, true], tests: tally(2) },
+        { path: [true, false], tests: tally(1) },
+        { path: [false, nil], tests: tally(0) }
       ],
       'test/kata_test.rb:9:6' => [
-        { path: [true], count: 4 },
-        { path: [false], count: 0 }
+        { path: [true], tests: tally(4) },
+        { path: [false], tests: tally(0) }
       ]
     }
     groups = { 'code' => ['lib/**/*.rb'], 'test' => ['test/**/*.rb'] }
@@ -59,7 +59,7 @@ class ConsoleSummaryTest < TidTest
   | Example: two decisions, both in lib/, with groups code and test
   | code totals both decisions' paths; test totals none.
   ) do
-    two = { path: [true], count: 1 }
+    two = { path: [true], tests: tally(1) }
     decision_paths = {
       'lib/a.rb:1:0' => [two], 'lib/b.rb:1:0' => [two]
     }

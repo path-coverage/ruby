@@ -14,8 +14,8 @@ method can take, which `combined` counted as a gap.
 
 Both now come from one fold, `PathsWays`, over one of
 `WayAlgebras`: `Counted` gives `ways`, `Labelled` the row paths on
-some possible way (`PathsContext`, which `combined`, the card rows'
-`paths` and html-reporter's per-file figure all use), and
+some possible way (`PathsContext`, which `combined` and the card
+rows' `paths` use), and
 `Listed` the ways themselves, for the oracle. `Tallied` keeps
 each way's assignment of stable leaves, and joining two ways that
 give one name both outcomes yields no way.
@@ -95,11 +95,6 @@ counted wrongly there.
 
 ## Numbers
 
-Demo (`demo/run.rb`): unchanged, alone 78 / 118, combined
-79 / 119, card ways summed 945, and the same gap lines. Its repeated
-leaves are all calls (`order[:gift]`, `order[:pickup]`), which are
-kept.
-
 The 40 Pq3L12 methods, stable leaves off then on: card ways 335
 then 160; combined possible paths 344 then 269.
 
@@ -113,10 +108,6 @@ no path of the gem's own was ruled out.
   out. They follow Paths alone now, so a dev still sees eg
   `fee.rb:4:19 path never taken: member true`, which no test can
   take.
-- html-reporter draws every fold column, so a ruled-out path still
-  shows as a column never taken though its row counts it out;
-  marking it needs a
-  field in the schema.
 - Top cards, code outside every def, are as before.
 
 The direction for both implementations, with combined becoming path

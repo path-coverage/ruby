@@ -7,9 +7,6 @@ everything that reads reports, not just check what the tools write.
 
 ## What could use generated reports
 
-- **html-reporter.** Generate valid report pairs and check that
-  report.js never crashes: it either writes pages whose data is valid
-  against its own schema.json, or refuses with a clear message.
 - **Merging.** Generate several reports with equal fingerprints
   (`kinds`, `ignored`, `treats`, `measured_by`) and check properties
   of `Render.from_json(config, paths)`: merged counts are the sums;
@@ -63,8 +60,8 @@ not yet checked.
 
 ## Open questions
 
-- Which repo holds these tests: each reader's own (html-reporter for
-  the pages, ruby and python for merging), with the schemas image
+- Which repo holds these tests: each reader's own (ruby and python
+  for merging), with the schemas image
   supplying the schemas as it does for validation today?
 - How to seed generation so a failing report can be replayed, as the
   generated-method tests do with SEEDS.

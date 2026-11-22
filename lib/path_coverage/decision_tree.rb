@@ -2,28 +2,18 @@ require_relative 'condition'
 require_relative 'kinds'
 
 module PathCoverage
-  # The tree shown under a decision's line on its file's page: a
-  # grid whose columns are the decision's paths, never taken first.
+  # A decision's tree: a grid whose columns are paths, as its fold
+  # in the source report shows it.
   module DecisionTree
-    # { operator:, counts:, cells:, operands: } for one decision,
-    # from its paths, [{path:, count:}, ...]. counts are the
-    # columns' counts. Every node has cells, one per column: a
-    # leaf { text:, cells: } its outcome, nil where unreached;
-    # a condition { operator:, cells:, operands: } its value;
-    # an arm { arm:, text:, cells:, body: } whether the column
-    # took it, body being its condition's tree, nil for a plain
-    # arm. Texts are cut from source at the manifest's ranges.
-    # An elsif's tree is labelled elsif, as it is written.
-    def self.of(source, condition, paths)
-      columns = paths.sort_by.with_index do |taken, i|
-        [taken[:count].zero? ? 0 : 1, i]
-      end
-      tree = built(source, condition, columns.map { _1[:path] })
-      tree.merge(counts: columns.map { |taken| taken[:count] })
-    end
-
-    # The tree of condition with no counts, a column for each of
-    # outcomes, each path's outcomes, in the order given.
+    # { operator:, cells:, operands: } for condition, a column for
+    # each of outcomes, each path's outcomes, in the order given.
+    # Every node has cells, one per column: a leaf { text:, cells: }
+    # its outcome, nil where unreached; a condition { operator:,
+    # cells:, operands: } its value; an arm { arm:, text:, cells:,
+    # body: } whether the column took it, body being its
+    # condition's tree, nil for a plain arm. Texts are cut from
+    # source at the manifest's ranges. An elsif's tree is labelled
+    # elsif, as it is written.
     def self.built(source, condition, outcomes)
       tree = node(source, condition, outcomes, (0..).each)
       return tree unless elsif?(source, condition)

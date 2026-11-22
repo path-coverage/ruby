@@ -7,6 +7,7 @@ require_relative 'render'
 require_relative 'rescue_forks'
 require_relative 'result'
 require_relative 'rewriter'
+require_relative 'testing'
 require_relative 'within_methods'
 
 # Path coverage for Ruby. This file is the kernel: it loads

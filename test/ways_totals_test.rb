@@ -65,7 +65,7 @@ class WaysTotalsTest < TidTest
   # A flow of total, 3 ways, covered of them taken, the rest gaps.
   def total(covered)
     { 'name' => 'total', 'ways' => 3, 'taken' => [],
-      'covered' => [{ 'way' => WAY, 'count' => 1 }] * covered,
+      'covered' => [{ 'way' => WAY, 'tests' => listed(1) }] * covered,
       'gaps' => [WAY] * (3 - covered), 'impossible_taken' => [] }
   end
 end

@@ -7,7 +7,7 @@ require 'path_coverage/render'
 class RenderTest < TidTest
   test 'Rn5d10', %w(
   | rendering from the JSON reports of several runs
-  | reports their merged counts, so only the paths that
+  | reports their merged tallies, so only the paths that
   | every run left untaken are listed
   ) do |t|
     source = "def kata?(id) = ok?(id) && id.size == 6\n"
@@ -15,13 +15,18 @@ class RenderTest < TidTest
     decisions = PathCoverage::Manifest.decisions(source, 'kata.rb')
     decision = decisions.keys.first
     leaves = [%w(1:16 1:23), %w(1:27 1:39)]
+    leaf = lambda do |truthy, falsy|
+      { truthy: tally(truthy), falsy: tally(falsy) }
+    end
     runs = [
-      [[{ truthy: 1, falsy: 0 }, { truthy: 0, falsy: 1 }], [0, 1, 0]],
-      [[{ truthy: 0, falsy: 1 }, { truthy: 0, falsy: 0 }], [0, 0, 1]]
+      [[leaf.call(1, 0), leaf.call(0, 1)], [0, 1, 0]],
+      [[leaf.call(0, 1), leaf.call(0, 0)], [0, 0, 1]]
     ]
     paths = runs.each_with_index.map do |(operands, counts), n|
       taken = [[true, true], [true, false], [false, nil]]
-              .zip(counts).map { |path, count| { path:, count: } }
+              .zip(counts).map do |path, count|
+                { path:, tests: tally(count) }
+              end
       file = "#{t.dir}/run#{n}.json"
       report = { decision => { leaves:, taken: } }
       writer = PathCoverage::JsonWriter
@@ -45,19 +50,22 @@ class RenderTest < TidTest
   | Example: kata?'s && in two runs, one taking its middle
   | path, the other its last
   | Rendering from their JSON reports writes the merged JSON
-  | report into coverage_dir, each path's count the sum of
+  | report into coverage_dir, each path's tally the sum of
   | both runs', and the source report beside it, as a run
-  | does, for html-reporter to draw.
+  | does.
   ) do |t|
     source = "def kata?(id) = ok?(id) && id.size == 6\n"
     t.write(source, 'kata.rb')
     decision = PathCoverage::Manifest.decisions(source,
                                                 'kata.rb').keys.first
     leaves = [%w(1:16 1:23), %w(1:27 1:39)]
-    operands = [{ truthy: 1, falsy: 1 }, { truthy: 0, falsy: 1 }]
+    operands = [{ truthy: tally(1), falsy: tally(1) },
+                { truthy: tally(0), falsy: tally(1) }]
     runs = [[0, 1, 0], [0, 0, 1]].each_with_index.map do |counts, n|
       taken = [[true, true], [true, false], [false, nil]]
-              .zip(counts).map { |path, count| { path:, count: } }
+              .zip(counts).map do |path, count|
+                { path:, tests: tally(count) }
+              end
       file = "#{t.dir}/run#{n}.json"
       report = { decision => { leaves:, taken: } }
       writer = PathCoverage::JsonWriter
@@ -74,8 +82,8 @@ class RenderTest < TidTest
     PathCoverage::Render.from_json(config, runs)
 
     merged = JSON.parse(File.read("#{out}/path_coverage.json"))
-    counts = merged['paths'][decision]['taken'].map { _1['count'] }
-    assert_equal [0, 1, 1], counts
+    counts = merged['paths'][decision]['taken'].map { _1['tests'] }
+    assert_equal [listed(0), listed(1), listed(1)], counts
     written = File.read("#{out}/path_coverage.source.json")
     kata = JSON.parse(written)['files']['kata.rb']
     assert_equal [decision], kata['decisions'].keys
@@ -91,7 +99,8 @@ class RenderTest < TidTest
     t.write(source, 'kata.rb')
     decisions = PathCoverage::Manifest.decisions(source, 'kata.rb')
     decision = decisions.keys.first
-    operands = [{ truthy: 1, falsy: 1 }, { truthy: 1, falsy: 0 }]
+    operands = [{ truthy: tally(1), falsy: tally(1) },
+                { truthy: tally(1), falsy: tally(0) }]
     file = "#{t.dir}/run.json"
     PathCoverage::JsonWriter.write({ decision => operands }, file)
     config = PathCoverage::Configuration.new do
@@ -121,7 +130,8 @@ class RenderTest < TidTest
     t.write(source, 'kata.rb')
     decisions = PathCoverage::Manifest.decisions(source, 'kata.rb')
     decision = decisions.keys.first
-    operands = [{ truthy: 1, falsy: 1 }, { truthy: 1, falsy: 0 }]
+    operands = [{ truthy: tally(1), falsy: tally(1) },
+                { truthy: tally(1), falsy: tally(0) }]
     file = "#{t.dir}/run.json"
     PathCoverage::JsonWriter.write({ decision => operands }, file)
     json = JSON.parse(File.read(file))
@@ -149,7 +159,8 @@ class RenderTest < TidTest
     t.write(source, 'kata.rb')
     decisions = PathCoverage::Manifest.decisions(source, 'kata.rb')
     decision = decisions.keys.first
-    operands = [{ truthy: 1, falsy: 1 }, { truthy: 1, falsy: 0 }]
+    operands = [{ truthy: tally(1), falsy: tally(1) },
+                { truthy: tally(1), falsy: tally(0) }]
     file = "#{t.dir}/run.json"
     PathCoverage::JsonWriter.write({ decision => operands }, file)
     json = JSON.parse(File.read(file))
@@ -240,16 +251,23 @@ class RenderTest < TidTest
   | reaching a write twice, the other the write once and a
   | value once
   | Their reaches are read back, each statement's the sum of
-  | both runs'.
+  | both runs', test by test, each test known by its id again, not
+  | its key.
   ) do |t|
-    runs = [{ 'k.rb:2:2' => 2 }, { 'k.rb:2:2' => 1, 'k.rb:3:2' => 1 }]
+    ok = 'KataTest#test_ok'
+    new = 'KataTest#test_new'
+    by = ->(tests) { PathCoverage::Tally.new(tests) }
+    runs = [{ 'k.rb:2:2' => by.call(ok => 2) },
+            { 'k.rb:2:2' => by.call(ok => 1),
+              'k.rb:3:2' => by.call(new => 1) }]
     files = runs.map.with_index do |reached, i|
       file = "#{t.dir}/#{i}.json"
       PathCoverage::JsonWriter.write({}, file, reached:)
       file
     end
     taken = PathCoverage::JsonReader.taken(files)
-    expected = { 'k.rb:2:2' => 3, 'k.rb:3:2' => 1 }
+    expected = { 'k.rb:2:2' => by.call(ok => 3),
+                 'k.rb:3:2' => by.call(new => 1) }
     assert_equal expected, taken[:reached]
   end
 
@@ -271,11 +289,11 @@ class RenderTest < TidTest
   | posted run says nothing of what it reached.
   ) do |t|
     local = "#{t.dir}/local.json"
-    reached = { 'k.rb:2:2' => 2 }
+    reached = { 'k.rb:2:2' => tally(2) }
     PathCoverage::JsonWriter.write({}, local, reached:)
     posted = "#{t.dir}/posted.json"
     PathCoverage::JsonWriter.write({}, posted)
     taken = PathCoverage::JsonReader.taken([local, posted])
-    assert_equal({ 'k.rb:2:2' => 2 }, taken[:reached])
+    assert_equal({ 'k.rb:2:2' => tally(2) }, taken[:reached])
   end
 end

@@ -31,9 +31,9 @@ class SourceReportTest < TidTest
     source = "def kata?(id)\n  ok?(id) && new?(id)\nend\n"
     decisions = PathCoverage::Manifest.decisions(source, 'k.rb')
     paths = [
-      { path: [true, true], count: 1 },
-      { path: [true, false], count: 0 },
-      { path: [false, nil], count: 2 }
+      { path: [true, true], tests: tally(1) },
+      { path: [true, false], tests: tally(0) },
+      { path: [false, nil], tests: tally(2) }
     ]
     expected = {
       span: [2, 2],
@@ -72,9 +72,9 @@ class SourceReportTest < TidTest
       group 'Other', 'x.rb'
     end
     paths = [
-      { path: [true, true], count: 1 },
-      { path: [true, false], count: 0 },
-      { path: [false, nil], count: 2 }
+      { path: [true, true], tests: tally(1) },
+      { path: [true, false], tests: tally(0) },
+      { path: [false, nil], tests: tally(2) }
     ]
     decision_paths = { 'k.rb:2:2' => paths }
     row = { 'decision' => 'k.rb:2:2', 'top' => '&&' }
@@ -84,7 +84,7 @@ class SourceReportTest < TidTest
     decision = report.decision(source, decisions, 'k.rb:2:2', paths,
                                '&&')
     expected = {
-      '$schema': 'https://path-coverage.github.io/schemas/v2/' \
+      '$schema': 'https://path-coverage.github.io/schemas/v3/' \
                  'path_coverage.source.schema.json',
       schema: 1, ignored: [],
       groups: { 'Katas' => ['k.rb'], 'Other' => [] },

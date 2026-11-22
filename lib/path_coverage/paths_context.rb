@@ -86,8 +86,8 @@ module PathCoverage
       decision = row.decision
       return reached.to_h.key?(row.name) ? [0] : [] if decision.nil?
 
-      counts = paths.fetch(decision).map { _1[:count] }
-      counts.each_with_index.map { |n, at| at if n.positive? }.compact
+      taken = paths.fetch(decision).map { _1[:tests] }
+      taken.each_index.reject { taken[_1].empty? }
     end
 
     # Example: [["k.rb:5:11", [true]]], a ?:'s true path taken past

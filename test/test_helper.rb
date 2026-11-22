@@ -1,5 +1,7 @@
 require 'English'
 require 'path_coverage/condition'
+require 'path_coverage/current_test'
+require 'path_coverage/minitest'
 require 'etc'
 require 'minitest/autorun'
 require 'minitest/reporters'
@@ -170,6 +172,24 @@ class TidTest < Minitest::Test
   # an arm that does not leave the method.
   def arm(kind, extent, body = nil, leaves: nil)
     PathCoverage::Arm.new(kind:, extent:, body:, leaves:)
+  end
+
+  # The Tally of count happenings made by test, by default the test
+  # under way, as path_coverage/minitest marks each of the gem's own
+  # tests; empty for 0, eg tally(2).
+  def tally(count, test: PathCoverage::CurrentTest.id)
+    PathCoverage::Tally.new(count.zero? ? {} : { test => count })
+  end
+
+  # tally(count, test:) as the JSON report lists it, by test's key.
+  def listed(count, test: PathCoverage::CurrentTest.id)
+    PathCoverage::Tally.listed(tally(count, test:))
+  end
+
+  # The tests of a JSON report whose tallies count only the test
+  # under way: its key and its id.
+  def named_tests
+    PathCoverage::Tally.named([PathCoverage::CurrentTest.id])
   end
 
   # Hook for subclasses; runs before each test body.

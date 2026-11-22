@@ -143,10 +143,9 @@ module PathCoverage
       end
     end
 
-    # How many of a decision row's paths have a count in paths.
+    # How many of a decision row's paths some test took, in paths.
     def self.taken_decision(row, paths)
-      counts = paths.fetch(row.decision).map { |each| each[:count] }
-      counts.count(&:positive?)
+      paths.fetch(row.decision).count { |each| !each[:tests].empty? }
     end
 
     # Collects each def's top-level statements.

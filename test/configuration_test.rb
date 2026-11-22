@@ -111,8 +111,7 @@ class ConfigurationTest < TidTest
 
   test 'A9MJ15', %w(
   | an unknown reporter in the start block is refused, eg
-  | :html, whose report html-reporter draws from the JSON,
-  | naming it and listing the reporters there are
+  | :html, naming it and listing the reporters there are
   ) do
     error = assert_raises(PathCoverage::ConfigurationError) do
       PathCoverage::Configuration.new do

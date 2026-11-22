@@ -20,12 +20,12 @@ class SourceLinesTest < TidTest
     }
     operands = {
       'source/kata.rb:3:23' => [
-        { truthy: 1, falsy: 1 },
-        { truthy: 1, falsy: 0 }
+        { truthy: tally(1), falsy: tally(1) },
+        { truthy: tally(1), falsy: tally(0) }
       ],
       'source/kata.rb:4:23' => [
-        { truthy: 2, falsy: 1 },
-        { truthy: 1, falsy: 1 }
+        { truthy: tally(2), falsy: tally(1) },
+        { truthy: tally(1), falsy: tally(1) }
       ]
     }
     expected = [
@@ -61,12 +61,12 @@ class SourceLinesTest < TidTest
     }
     operands = {
       'source/kata.rb:2:26' => [
-        { truthy: 1, falsy: 0 },
-        { truthy: 1, falsy: 0 }
+        { truthy: tally(1), falsy: tally(0) },
+        { truthy: tally(1), falsy: tally(0) }
       ],
       'source/kata.rb:2:45' => [
-        { truthy: 2, falsy: 1 },
-        { truthy: 1, falsy: 1 }
+        { truthy: tally(2), falsy: tally(1) },
+        { truthy: tally(1), falsy: tally(1) }
       ]
     }
     source_lines = PathCoverage::SourceLines
@@ -90,8 +90,8 @@ class SourceLinesTest < TidTest
     }
     operands = {
       'source/clock.rb:2:11' => [
-        { truthy: 1, falsy: 1 },
-        { truthy: 1, falsy: 0, only: :truthy }
+        { truthy: tally(1), falsy: tally(1) },
+        { truthy: tally(1), falsy: tally(0), only: :truthy }
       ]
     }
     source_lines = PathCoverage::SourceLines
@@ -115,12 +115,12 @@ class SourceLinesTest < TidTest
     }
     operands = {
       'source/kata.rb:2:26' => [
-        { truthy: 1, falsy: 1 },
-        { truthy: 1, falsy: 1 }
+        { truthy: tally(1), falsy: tally(1) },
+        { truthy: tally(1), falsy: tally(1) }
       ],
       'source/kata.rb:3:13' => [
-        { truthy: 1, falsy: 1 },
-        { truthy: 1, falsy: 1 }
+        { truthy: tally(1), falsy: tally(1) },
+        { truthy: tally(1), falsy: tally(1) }
       ]
     }
     source_lines = PathCoverage::SourceLines
@@ -148,8 +148,8 @@ class SourceLinesTest < TidTest
     }
     operands = {
       'source/kata.rb:3:4' => [
-        { truthy: 1, falsy: 1 },
-        { truthy: 1, falsy: 0 }
+        { truthy: tally(1), falsy: tally(1) },
+        { truthy: tally(1), falsy: tally(0) }
       ]
     }
     expected = [

@@ -2,15 +2,21 @@ require 'json'
 require_relative 'kinds'
 require_relative 'measured_by'
 require_relative 'merge'
+require_relative 'report_tallies'
 require_relative 'ways_report'
 
 module PathCoverage
   # Reads back the JSON reports JsonWriter writes, merging the
-  # counts of several runs, and refusing any report whose
+  # Tallies of several runs, and refusing any report whose
   # decisions' paths are listed differently from a render's.
   module JsonReader
     # The keys of a JSON report's fingerprint.
     FINGERPRINT = %w[ignored treats].freeze
+
+    # The JSON report at path, each tally in it a Tally.
+    def self.load(path)
+      ReportTallies.restored(JSON.parse(File.read(path)))
+    end
 
     # The operands of the JSON reports at paths, merged; raises
     # unless each measured the kinds a render does, with
@@ -34,12 +40,12 @@ module PathCoverage
     end
 
     # The ways of the JSON reports at paths, as WaysReport.ways
-    # reads them, each unit's way's counts summed; nil when none
+    # reads them, each unit's way's Tallies summed; nil when none
     # lists any, eg reports the :post reporter sent, so a render
     # cannot say which ways were taken.
     def self.ways(paths)
       runs = paths.map do |path|
-        report = JSON.parse(File.read(path))
+        report = load(path)
         listed_ways?(report) ? WaysReport.ways(report) : nil
       end.compact
       return nil if runs.empty?
@@ -58,13 +64,13 @@ module PathCoverage
       report.key?('max_paths')
     end
 
-    # Example: { "k.rb:2:2" => 2 } and { "k.rb:2:2" => 1 } give
-    # { "k.rb:2:2" => 3 }.
+    # Example: { "k.rb:2:2" => Tally(a test: 2) } and { "k.rb:2:2"
+    # => Tally(a test: 1) } give { "k.rb:2:2" => Tally(a test: 3) }.
     # The reaches of the JSON reports at paths, each statement's
     # summed; nil when none has any, eg reports the :post reporter
     # sent, so a render cannot say what was reached.
     def self.reached(paths)
-      reports = paths.map { |path| JSON.parse(File.read(path)) }
+      reports = paths.map { |path| load(path) }
       runs = reports.map { |report| report['reached'] }.compact
       return nil if runs.empty?
 
@@ -88,28 +94,26 @@ module PathCoverage
     end
 
     # The key lists of the JSON reports at paths, as listed_of
-    # gives them, each path's count the sum of every report's.
+    # gives them, each path's Tally the sum of every report's.
     def self.merged(paths, key)
       Merge.listed(paths.map { |path| listed_of(path, key) })
     end
 
     # The JSON report at path's list under key, eg its paths a
-    # treatment rules out, { decision => { path => count } }; none
+    # treatment rules out, { decision => { path => Tally } }; none
     # for a report that has none, so the render claims none.
     def self.listed_of(path, key)
-      json = JSON.parse(File.read(path))
-      json.fetch(key, {}).transform_values do |taken|
-        taken.to_h { |each| [each['path'], each['count']] }
+      load(path).fetch(key, {}).transform_values do |taken|
+        taken.to_h { |each| [each['path'], each['tests']] }
       end
     end
 
     # The decision paths of the JSON report at path, as
     # Result#paths gives them; none for a report that has none.
     def self.paths_of(path)
-      json = JSON.parse(File.read(path))
-      json.fetch('paths', {}).transform_values do |decision|
+      load(path).fetch('paths', {}).transform_values do |decision|
         decision['taken'].map do |each|
-          { path: each['path'], count: each['count'] }
+          { path: each['path'], tests: each['tests'] }
         end
       end
     end
@@ -118,15 +122,16 @@ module PathCoverage
     # unless it measured the kinds a render does, with
     # fingerprint.
     def self.read(path, fingerprint)
-      json = JSON.parse(File.read(path))
+      json = load(path)
       same_measuring(path, json, fingerprint)
       json['decisions'].transform_values do |leaves|
         leaves.map { |leaf| counts(leaf) }
       end
     end
 
-    # One operand's counts as JSON holds them, with the keys,
-    # and any only: value, as the symbols Result#operands uses.
+    # One operand's Tallies as the report holds them, with the
+    # keys, and any only: value, as the symbols Result#operands
+    # uses.
     def self.counts(leaf)
       counts = { truthy: leaf['truthy'], falsy: leaf['falsy'] }
       only = leaf['only']

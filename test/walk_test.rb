@@ -15,7 +15,7 @@ class WalkTest < TidTest
     walk.step(['k.rb:4:2'])
     walk.finish
     way = [['k.rb:2:2', [true]], ['k.rb:4:2']]
-    assert_equal({ 'k.rb:1:0' => { way => 1 } }, ways)
+    assert_equal({ 'k.rb:1:0' => { way => tally(1) } }, ways)
   end
 
   test 'Wk7a02', %w(
@@ -40,8 +40,8 @@ class WalkTest < TidTest
     paid, unpaid = [true, false].map { [['k.rb:4:6', [_1]]] }
     passes = [loop, ['2+ items'], Set[paid, unpaid]]
     expected = {
-      loop => { paid => 1, unpaid => 1 },
-      'k.rb:1:0' => { [passes, ['k.rb:7:2']] => 1 }
+      loop => { paid => tally(1), unpaid => tally(1) },
+      'k.rb:1:0' => { [passes, ['k.rb:7:2']] => tally(1) }
     }
     assert_equal expected, ways
   end
@@ -68,10 +68,11 @@ class WalkTest < TidTest
     one.finish
     paid = [['k.rb:4:6', [true]]]
     calls = {
-      [[loop, ['0 items'], Set[]], ['k.rb:7:2']] => 1,
-      [[loop, ['1 item'], Set[paid]], ['k.rb:7:2']] => 1
+      [[loop, ['0 items'], Set[]], ['k.rb:7:2']] => tally(1),
+      [[loop, ['1 item'], Set[paid]], ['k.rb:7:2']] => tally(1)
     }
-    assert_equal({ loop => { paid => 1 }, 'k.rb:1:0' => calls }, ways)
+    expected = { loop => { paid => tally(1) }, 'k.rb:1:0' => calls }
+    assert_equal expected, ways
   end
 
   test 'Wk7a04', %w(
@@ -98,9 +99,9 @@ class WalkTest < TidTest
     pass = [[urgent, [true]]]
     batch = [['k.rb:3:16', ['1 item'], Set[pass]]]
     call = [[test, [true]], ['k.rb:2:2', ['1 item'], Set[batch]]]
-    expected = { 'k.rb:3:16' => { pass => 1 },
-                 'k.rb:2:2' => { batch => 1 },
-                 'k.rb:1:0' => { call => 1 } }
+    expected = { 'k.rb:3:16' => { pass => tally(1) },
+                 'k.rb:2:2' => { batch => tally(1) },
+                 'k.rb:1:0' => { call => tally(1) } }
     assert_equal expected, ways
   end
 end

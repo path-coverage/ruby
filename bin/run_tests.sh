@@ -3,7 +3,6 @@ set -Eeu
 
 readonly ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly IMAGE=path_coverage-test
-readonly REPORTER=ghcr.io/path-coverage/html-reporter
 readonly SCHEMAS=ghcr.io/path-coverage/schemas
 
 show_help()
@@ -17,8 +16,8 @@ copy of lib/, test/self_coverage.rb, does the measuring), then
 checks SimpleCov's report against the bounds in
 test/coverage_metrics_params.json, exiting non-zero if a test
 fails, a JSON report is invalid against its schema, or a bound is
-breached. reports/index.html is SimpleCov's report and
-reports/paths/index.html path_coverage's.
+breached. reports/index.html is SimpleCov's report, and
+reports/paths holds path_coverage's two JSON reports.
 
 With TID arguments, runs only the tests whose tid contains one of
 them, and skips the coverage check: a partial run covers only
@@ -102,16 +101,11 @@ run_in_image()
 run_in_image ruby -Ilib -Itest -e "${LOADER}" -- "$@"
 
 # The two JSON reports the run wrote into reports/paths, checked
-# against their schemas, then path_coverage's own HTML report,
-# drawn from them.
+# against their schemas.
 schema_check="$(docker run --rm \
   --volume "${ROOT_DIR}/reports/paths:/paths:ro" \
   "${SCHEMAS}" /paths 2>&1)" \
   || { echo "${schema_check}" >&2; exit 1; }
-docker run --rm \
-  --user "$(id -u):$(id -g)" \
-  --volume "${ROOT_DIR}/reports/paths:/paths" \
-  "${REPORTER}" /paths
 
 if [ $# -eq 0 ]; then
   run_in_image ruby bin/check_coverage_metrics.rb

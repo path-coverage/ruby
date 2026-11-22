@@ -21,8 +21,8 @@ class PostTest < TidTest
     received = Thread.new { request_body(server.accept) }
     operands = {
       'source/kata.rb:3:23' => [
-        { truthy: 2, falsy: 1 },
-        { truthy: 1, falsy: 0, only: :truthy }
+        { truthy: tally(2), falsy: tally(1) },
+        { truthy: tally(1), falsy: tally(0), only: :truthy }
       ]
     }
     config = post_config(t.dir, "http://127.0.0.1:#{port}/runs")
@@ -33,12 +33,14 @@ class PostTest < TidTest
       '$schema' => PathCoverage::JsonWriter::SCHEMA,
       'decisions' => {
         'source/kata.rb:3:23' => [
-          { 'truthy' => 2, 'falsy' => 1 },
-          { 'truthy' => 1, 'falsy' => 0, 'only' => 'truthy' }
+          { 'truthy' => listed(2), 'falsy' => listed(1) },
+          { 'truthy' => listed(1), 'falsy' => listed(0),
+            'only' => 'truthy' }
         ]
       },
       'kinds' => %w(block case chain choice contains safe write),
-      'measured_by' => PathCoverage::MeasuredBy.versions
+      'measured_by' => PathCoverage::MeasuredBy.versions,
+      'tests' => named_tests
     }
     assert_equal expected, JSON.parse(received.join(5).value)
   end
@@ -56,8 +58,9 @@ class PostTest < TidTest
     files = { "#{t.dir}/fee.rb" => { source:, decisions: } }
     decision = 'fee.rb:1:15'
     assert_equal [decision], decisions.keys
-    operands = { decision => [{ truthy: 1, falsy: 1 }] }
-    taken = [{ path: [true], count: 1 }, { path: [false], count: 1 }]
+    operands = { decision => [{ truthy: tally(1), falsy: tally(1) }] }
+    taken = [{ path: [true], tests: tally(1) },
+             { path: [false], tests: tally(1) }]
     decision_paths = { decision => taken }
     config = post_config(t.dir, "http://127.0.0.1:#{port}/runs")
     render = PathCoverage::Render
@@ -68,8 +71,8 @@ class PostTest < TidTest
       decision => {
         'leaves' => [%w(1:13 1:14)],
         'taken' => [
-          { 'path' => [true], 'count' => 1 },
-          { 'path' => [false], 'count' => 1 }
+          { 'path' => [true], 'tests' => listed(1) },
+          { 'path' => [false], 'tests' => listed(1) }
         ]
       }
     }
@@ -93,7 +96,8 @@ class PostTest < TidTest
       report :post
       ignore '&&='
     end
-    operands = { 'source/kata.rb:3:23' => [{ truthy: 1, falsy: 0 }] }
+    counted = { truthy: tally(1), falsy: tally(0) }
+    operands = { 'source/kata.rb:3:23' => [counted] }
     assert_output('', '') do
       PathCoverage::Render.run(operands, {}, config)
     end
@@ -116,7 +120,8 @@ class PostTest < TidTest
       collector "http://127.0.0.1:#{port}/runs"
       report :gaps, :post
     end
-    operands = { 'source/kata.rb:3:23' => [{ truthy: 0, falsy: 0 }] }
+    counted = { truthy: tally(0), falsy: tally(0) }
+    operands = { 'source/kata.rb:3:23' => [counted] }
     assert_output("source/kata.rb:3:23 never reached\n", '') do
       PathCoverage::Render.run(operands, {}, config)
     end
@@ -132,7 +137,8 @@ class PostTest < TidTest
     port = server.addr[1]
     server.close
     config = post_config(t.dir, "http://127.0.0.1:#{port}/runs")
-    operands = { 'source/kata.rb:3:23' => [{ truthy: 1, falsy: 0 }] }
+    counted = { truthy: tally(1), falsy: tally(0) }
+    operands = { 'source/kata.rb:3:23' => [counted] }
     assert_output('', '') do
       PathCoverage::Render.run(operands, {}, config)
     end
@@ -146,7 +152,8 @@ class PostTest < TidTest
     server = TCPServer.new('127.0.0.1', 0)
     port = server.addr[1]
     config = post_config(t.dir, "http://127.0.0.1:#{port}/runs")
-    operands = { 'source/kata.rb:3:23' => [{ truthy: 1, falsy: 0 }] }
+    counted = { truthy: tally(1), falsy: tally(0) }
+    operands = { 'source/kata.rb:3:23' => [counted] }
     started = now
     assert_output('', '') do
       PathCoverage::Render.run(operands, {}, config)
@@ -170,7 +177,8 @@ class PostTest < TidTest
     port = server.addr[1]
     received = Thread.new { request_body(server.accept) }
     config = post_config(t.dir, "http://#{host}:#{port}/runs")
-    operands = { 'source/kata.rb:3:23' => [{ truthy: 1, falsy: 0 }] }
+    counted = { truthy: tally(1), falsy: tally(0) }
+    operands = { 'source/kata.rb:3:23' => [counted] }
     with_env('http_proxy', "http://127.0.0.1:#{dead_port}") do
       PathCoverage::Render.run(operands, {}, config)
     end

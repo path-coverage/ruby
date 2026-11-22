@@ -1,5 +1,6 @@
 require_relative 'call_trace'
 require_relative 'condition'
+require_relative 'current_test'
 require_relative 'recorder_blocks'
 require_relative 'recorder_cases'
 require_relative 'recorder_chains'
@@ -21,20 +22,21 @@ module PathCoverage
     Trail = Struct.new(:decision, :outcomes, :unwitnessed, :pending)
 
     # Starts with no outcomes, decision paths or reaches counted.
+    # Every count is a Tally, by the test under way as it happens.
     def initialize
       @counts = Hash.new do |counts, key|
-        counts[key] = { truthy: 0, falsy: 0 }
+        counts[key] = { truthy: Tally.new, falsy: Tally.new }
       end
       @decision_paths = Hash.new do |decision_paths, decision|
-        decision_paths[decision] = Hash.new(0)
+        decision_paths[decision] = Tally.per_key
       end
-      @reached = Hash.new(0)
+      @reached = Tally.per_key
       @trails_key = :"path_coverage_trails_#{object_id}"
       @trace = CallTrace.new
     end
 
-    # { name => runs } of each statement reached so far, by its
-    # name, eg { "k.rb:2:2" => 2 }; none never reached.
+    # { name => Tally } of the runs of each statement reached so
+    # far, by its name, eg "k.rb:2:2"; none never reached.
     attr_reader :reached
 
     # The ways each call of a covered method has taken so far.
@@ -43,7 +45,7 @@ module PathCoverage
     # Counts a run of the statement named name, a step of its
     # call's way.
     def reach(name)
-      @reached[name] += 1
+      @reached[name].add(CurrentTest.id)
       @trace.reach(name)
       nil
     end
@@ -111,20 +113,27 @@ module PathCoverage
     # Counts trail's path, its decision's, and steps its call's
     # way with it.
     def decided(trail)
-      @decision_paths[trail.decision][trail.outcomes] += 1
+      @decision_paths[trail.decision][trail.outcomes]
+        .add(CurrentTest.id)
       @trace.decided(trail.decision, trail.outcomes)
     end
 
-    # The truthy and falsy counts of every operand recorded so
+    # The truthy and falsy Tallies of every operand recorded so
     # far, keyed by [decision, index]; an operand that never ran
     # has no entry.
     attr_reader :counts
+
+    # Counts one more outcome, :truthy or :falsy, of the operand
+    # keyed key, [decision, index], under the test under way.
+    def count(key, outcome)
+      @counts[key][outcome].add(CurrentTest.id)
+    end
 
     # Counts value's outcome and returns it unchanged, so the
     # condition around it behaves exactly as uninstrumented.
     def record(decision, index, value)
       outcome = value ? :truthy : :falsy
-      @counts[[decision, index]][outcome] += 1
+      count([decision, index], outcome)
       trail = trails(decision).last
       trail.outcomes[index] = outcome == :truthy if trail
       value

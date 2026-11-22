@@ -16,7 +16,7 @@ module PathCoverage
       @depths_key = :"path_coverage_depths_#{object_id}"
     end
 
-    # { unit's name => { way => count } } of every way ended so
+    # { unit's name => { way => Tally } } of every way ended so
     # far, as Walk counts them.
     attr_reader :ways
 

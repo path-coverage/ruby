@@ -506,22 +506,26 @@ class PropertyLoadTest < TidTest
   # [[row key, path index], count] for each path of a decision
   # row of rows recorded so far, the index among its decision's
   # possible paths, in decisions, and [[row key, 0], runs] for
-  # each other row, a return or a raise, reached.
+  # each other row, a return or a raise, reached. Each count is
+  # its Tally's total then, as the Tally itself goes on counting.
   def recorded_labels(rows, decisions)
     names = rows.map(&:name)
     reached = PathCoverage.recorder.reached.slice(*names)
     path_labels(names, decisions) +
-      reached.map { |name, n| [[key(name), 0], n] }
+      reached.map { |name, runs| [[key(name), 0], runs.total] }
   end
 
   # [[row key, path index], count] for each path recorded so far
   # of the decision of each of names, rows' names, the index
-  # among its decision's possible paths, in decisions.
+  # among its decision's possible paths, in decisions, each count
+  # its Tally's total then.
   def path_labels(names, decisions)
     paths = PathCoverage.recorder.decision_paths.slice(*names)
-    paths.flat_map do |name, counts|
+    paths.flat_map do |name, tallies|
       possible = decision_paths(decisions.fetch(name))
-      counts.map { |path, n| [[key(name), possible.index(path)], n] }
+      tallies.map do |path, tests|
+        [[key(name), possible.index(path)], tests.total]
+      end
     end
   end
 

@@ -11,7 +11,8 @@ class JsonWriterTest < TidTest
   | decisions or paths differently, so their runs are never merged
   ) do |t|
     decisions = { 'k.rb:2:2' => condition('&&', 16...23, 27...35) }
-    counts = { ['k.rb:2:2', 0] => { truthy: 1, falsy: 1 } }
+    counted = { truthy: tally(1), falsy: tally(1) }
+    counts = { ['k.rb:2:2', 0] => counted }
     operands = PathCoverage::Result.new(decisions, counts).operands
     path = "#{t.dir}/path_coverage.json"
     PathCoverage::JsonWriter.write(operands, path)
@@ -27,24 +28,27 @@ class JsonWriterTest < TidTest
   | the base every other reporter reads, with the names of
   | the kinds of decision measured under "kinds", so runs that
   | measured different kinds are never merged, and its
-  | schema's URL under "$schema"
+  | schema's URL under "$schema"; each tally by its tests' keys,
+  | and each key's test under "tests"
   ) do |t|
     decisions = { 'k.rb:2:2' => condition('&&', 16...23, 27...35) }
-    counts = { ['k.rb:2:2', 0] => { truthy: 1, falsy: 1 } }
+    counted = { truthy: tally(1), falsy: tally(1) }
+    counts = { ['k.rb:2:2', 0] => counted }
     operands = PathCoverage::Result.new(decisions, counts).operands
     path = "#{t.dir}/path_coverage.json"
     PathCoverage::JsonWriter.write(operands, path)
     expected = {
-      '$schema' => 'https://path-coverage.github.io/schemas/v2/' \
+      '$schema' => 'https://path-coverage.github.io/schemas/v3/' \
                    'path_coverage.schema.json',
       'decisions' => {
         'k.rb:2:2' => [
-          { 'truthy' => 1, 'falsy' => 1 },
-          { 'truthy' => 0, 'falsy' => 0 }
+          { 'truthy' => listed(1), 'falsy' => listed(1) },
+          { 'truthy' => listed(0), 'falsy' => listed(0) }
         ]
       },
       'kinds' => %w(block case chain choice contains safe write),
-      'measured_by' => PathCoverage::MeasuredBy.versions
+      'measured_by' => PathCoverage::MeasuredBy.versions,
+      'tests' => named_tests
     }
     actual = JSON.parse(File.read(path))
     assert_equal expected, actual
@@ -56,7 +60,8 @@ class JsonWriterTest < TidTest
   | report is never merged with one that measured &&= writes.
   ) do |t|
     decisions = { 'k.rb:2:2' => condition('&&', 16...23, 27...35) }
-    counts = { ['k.rb:2:2', 0] => { truthy: 1, falsy: 1 } }
+    counted = { truthy: tally(1), falsy: tally(1) }
+    counts = { ['k.rb:2:2', 0] => counted }
     operands = PathCoverage::Result.new(decisions, counts).operands
     path = "#{t.dir}/path_coverage.json"
     fingerprint = { 'ignored' => ['&&='] }
@@ -74,11 +79,40 @@ class JsonWriterTest < TidTest
   ) do |t|
     decisions = { 'k.rb:2:2' => condition('&&', 16...23, 27...35) }
     operands = PathCoverage::Result.new(decisions, {}).operands
-    written = [{ 'k.rb:3:4' => 2 }, {}].map.with_index do |reached, i|
+    runs = [{ 'k.rb:3:4' => tally(2) }, {}]
+    written = runs.map.with_index do |reached, i|
       path = "#{t.dir}/#{i}.json"
       PathCoverage::JsonWriter.write(operands, path, reached:)
       JSON.parse(File.read(path))['reached']
     end
-    assert_equal [{ 'k.rb:3:4' => 2 }, {}], written
+    assert_equal [{ 'k.rb:3:4' => listed(2) }, {}], written
+  end
+
+  test 'wdt914', %w(
+  | Example: k.rb's && truthy twice in KataTest#test_ok and once
+  | in KataTest#test_new, falsy once outside every test
+  | Each tally is written by its tests' keys, and "tests" names
+  | each key's test, in id order, so a reader can tell which tests
+  | took which outcome; a test no tally counts is not named.
+  ) do |t|
+    ok = 'KataTest#test_ok'
+    new = 'KataTest#test_new'
+    no_test = PathCoverage::Tally::NO_TEST
+    decisions = { 'k.rb:2:2' => condition('&&', 16...23, 27...35) }
+    truthy = PathCoverage::Tally.new(ok => 2, new => 1)
+    falsy = PathCoverage::Tally.new(no_test => 1)
+    counts = { ['k.rb:2:2', 0] => { truthy:, falsy: } }
+    operands = PathCoverage::Result.new(decisions, counts).operands
+    path = "#{t.dir}/path_coverage.json"
+    PathCoverage::JsonWriter.write(operands, path)
+    json = JSON.parse(File.read(path))
+    keys = [ok, new, no_test].map { PathCoverage::Tally.key(_1) }
+    leaf = { 'truthy' => { keys[0] => 2, keys[1] => 1 },
+             'falsy' => { keys[2] => 1 } }
+    assert_equal leaf, json['decisions']['k.rb:2:2'][0]
+    tests = [new, ok, no_test].sort.to_h do |test|
+      [PathCoverage::Tally.key(test), test]
+    end
+    assert_equal tests.to_a, json['tests'].to_a
   end
 end

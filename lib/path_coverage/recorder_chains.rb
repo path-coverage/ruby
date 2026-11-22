@@ -2,7 +2,7 @@ require_relative 'condition'
 
 module PathCoverage
   # The part of the recorder that notes &. chains. It relies on
-  # its includer's counts, record and trails.
+  # its includer's count, record and trails.
   module RecorderChains
     # Notes value, the index-th leaf of decision, a &. receiver, as
     # not nil or nil, and returns it unchanged; it counts truthy
@@ -12,7 +12,7 @@ module PathCoverage
     def present(decision, index, first, value)
       return value unless reached?(decision, first, index)
 
-      @counts[[decision, index]][value.nil? ? :falsy : :truthy] += 1
+      count([decision, index], value.nil? ? :falsy : :truthy)
       trail = trails(decision).last
       trail.outcomes[index] = PRESENCE[value.nil? ? 1 : 0] if trail
       value

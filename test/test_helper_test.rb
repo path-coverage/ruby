@@ -92,7 +92,7 @@ class TestHelperTest < TidTest
     t.load
     assert_output(/path never taken/) { t.report }
     taken = t.json['paths']["#{t.file}:1:31"]['taken']
-    assert_equal([0, 1], taken.map { _1['count'] })
+    assert_equal([listed(0), listed(1)], taken.map { _1['tests'] })
     assert_equal ['all'], t.json['totals']['groups'].keys
   end
 

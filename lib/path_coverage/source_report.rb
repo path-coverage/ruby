@@ -14,7 +14,7 @@ module PathCoverage
     SCHEMA = 1
 
     # The URL of the schema the source report follows.
-    SCHEMA_URL = 'https://path-coverage.github.io/schemas/v2/' \
+    SCHEMA_URL = 'https://path-coverage.github.io/schemas/v3/' \
                  'path_coverage.source.schema.json'.freeze
 
     # The source report of a run, headed by its schema's URL and
@@ -78,7 +78,7 @@ module PathCoverage
     # The decision named name, of decisions, { name => Condition }, in
     # source: the [first, last] lines it spans, and its fold's
     # rows, headed by top, its row's top, a column for each of
-    # paths, [{path:, count:}], in their order, with no counts.
+    # paths, [{path:, tests:}], in their order.
     def self.decision(source, decisions, name, paths, top)
       condition = decisions.fetch(name)
       last = SourceLines.end_line(source, condition.leaves.last)
@@ -86,15 +86,14 @@ module PathCoverage
       { span:, fold: fold(source, condition, paths, top) }
     end
 
-    # The rows of condition's fold, headed by top, its decision row
-    # with no counts.
+    # The rows of condition's fold, headed by top, a column for each
+    # of paths.
     def self.fold(source, condition, paths, top)
       outcomes = paths.map { _1[:path] }
       tree = DecisionTree.built(source, condition, outcomes)
       located = DecisionLocations.located(source, condition, tree)
       else_at = DecisionLocations.else_at(source, condition)
-      own, *rest = FoldRows.rows(located.merge(else_at:, label: top))
-      [own.except(:counts), *rest]
+      FoldRows.rows(located.merge(else_at:, label: top))
     end
   end
 end

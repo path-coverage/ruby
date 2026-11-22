@@ -11,13 +11,13 @@ class TotalsTest < TidTest
   ) do
     decision_paths = {
       'source/kata.rb:3:23' => [
-        { path: [true, true], count: 2 },
-        { path: [true, false], count: 0 },
-        { path: [false, nil], count: 1 }
+        { path: [true, true], tests: tally(2) },
+        { path: [true, false], tests: tally(0) },
+        { path: [false, nil], tests: tally(1) }
       ],
       'source/kata.rb:7:4' => [
-        { path: [true], count: 3 },
-        { path: [false], count: 1 }
+        { path: [true], tests: tally(3) },
+        { path: [false], tests: tally(1) }
       ]
     }
     assert_equal [4, 5], PathCoverage::Totals.alone(decision_paths)

@@ -69,13 +69,13 @@ puts CoverageMetricsCheck.groups(metrics, paths)
 merged = CoverageMetricsCheck.with_paths(metrics, paths)
 breaches = CoverageMetricsCheck.breaches(merged, bounds)
 breaches.each { |line| puts line }
-# Where to look, each report with a code and a test tab, just
-# before the verdict on them; only when run for a host, whose
-# paths HOST_ROOT names.
+# Where to look, just before the verdict: SimpleCov's HTML report,
+# with a code and a test tab, and path_coverage's JSON report;
+# only when run for a host, whose paths HOST_ROOT names.
 host = ENV.fetch('HOST_ROOT', '')
 unless host.empty?
   puts "SimpleCov report: #{host}/reports/index.html"
-  puts "PathCov report: #{host}/reports/paths/index.html"
+  puts "PathCov report: #{host}/reports/paths/path_coverage.json"
 end
 puts breaches.empty? ? 'coverage: ALLOWED' : 'coverage: DENIED'
 exit breaches.empty?

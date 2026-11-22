@@ -21,7 +21,8 @@ class CollectorTest < TidTest
     collector = PathCoverage::Collector
     serving = Thread.new { collector.serve(server, dir) }
     [[2, 0], [0, 1]].each do |truthy, falsy|
-      operands = { 'source/kata.rb:3:23' => [{ truthy:, falsy: }] }
+      leaf = { truthy: tally(truthy), falsy: tally(falsy) }
+      operands = { 'source/kata.rb:3:23' => [leaf] }
       PathCoverage::Post.deliver(operands, url)
     end
     serving.kill
@@ -47,7 +48,8 @@ class CollectorTest < TidTest
     collector = PathCoverage::Collector
     serving = Thread.new { collector.serve(server, dir) }
     TCPSocket.new('127.0.0.1', port).close
-    operands = { 'source/kata.rb:3:23' => [{ truthy: 2, falsy: 0 }] }
+    counted = { truthy: tally(2), falsy: tally(0) }
+    operands = { 'source/kata.rb:3:23' => [counted] }
     PathCoverage::Post.deliver(operands, "http://127.0.0.1:#{port}/")
     serving.kill
     server.close
@@ -75,7 +77,8 @@ class CollectorTest < TidTest
         collector.save(dir, 'run-0001.json', body)
       end
     end
-    operands = { 'source/kata.rb:3:23' => [{ truthy: 2, falsy: 0 }] }
+    counted = { truthy: tally(2), falsy: tally(0) }
+    operands = { 'source/kata.rb:3:23' => [counted] }
     reply = PathCoverage::Post.deliver(operands, url)
     saved = receiving.value
     server.close
@@ -117,7 +120,8 @@ class CollectorTest < TidTest
     collector = PathCoverage::Collector
     serving = Thread.new { collector.serve(server, dir) }
     reply = exchange(port, "GET /alive HTTP/1.1\r\n\r\n")
-    operands = { 'source/kata.rb:3:23' => [{ truthy: 2, falsy: 0 }] }
+    counted = { truthy: tally(2), falsy: tally(0) }
+    operands = { 'source/kata.rb:3:23' => [counted] }
     PathCoverage::Post.deliver(operands, "http://127.0.0.1:#{port}/")
     serving.kill
     server.close
@@ -226,7 +230,8 @@ class CollectorTest < TidTest
     err = "#{t.dir}/stderr"
     pid = Process.spawn(*command(port.to_s, dir), err:)
     wait_until_listening(port)
-    operands = { 'source/kata.rb:3:23' => [{ truthy: 1, falsy: 1 }] }
+    counted = { truthy: tally(1), falsy: tally(1) }
+    operands = { 'source/kata.rb:3:23' => [counted] }
     PathCoverage::Post.deliver(operands, "http://127.0.0.1:#{port}/")
     Process.kill('TERM', pid)
     _, status = Process.wait2(pid)
@@ -299,15 +304,17 @@ class CollectorTest < TidTest
     reply
   end
 
-  # The parsed JSON report of one operand of one decision, from a
-  # run measuring every kind.
+  # The parsed JSON report of one operand of one decision, truthy
+  # and falsy times in the test under way, from a run measuring
+  # every kind.
   def report(truthy, falsy)
-    counts = { 'truthy' => truthy, 'falsy' => falsy }
+    counts = { 'truthy' => listed(truthy), 'falsy' => listed(falsy) }
     {
       '$schema' => PathCoverage::JsonWriter::SCHEMA,
       'decisions' => { 'source/kata.rb:3:23' => [counts] },
       'kinds' => %w(block case chain choice contains safe write),
-      'measured_by' => PathCoverage::MeasuredBy.versions
+      'measured_by' => PathCoverage::MeasuredBy.versions,
+      'tests' => named_tests
     }
   end
 end

@@ -12,7 +12,7 @@ module PathCoverage
   # The two JSON reports every run writes, and every render of
   # runs merged, into coverage_dir: path_coverage.json, the
   # counts, and path_coverage.source.json, what drawing each
-  # file's code needs, for html-reporter to draw the pages from.
+  # file's code needs.
   module JsonReports
     # What WithinMethods reads of a run: operands, decision paths,
     # and paths a treatment rules out, as Result gives them.

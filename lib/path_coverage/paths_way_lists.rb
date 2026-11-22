@@ -1,4 +1,5 @@
 require_relative 'method_ways'
+require_relative 'tally'
 require_relative 'ways_report'
 
 module PathCoverage
@@ -49,23 +50,23 @@ module PathCoverage
       end
     end
 
-    # { way => how many calls witnessed it } of walked, { way =>
-    # count }, each way's steps ordered, as MethodWays.witnessed
-    # gives them, each loop of forked a fork.
+    # { way => Tally of the calls that witnessed it } of walked,
+    # { way => Tally }, each way's steps ordered, as
+    # MethodWays.witnessed gives them, each loop of forked a fork.
     def self.witnessed(walked, forked)
-      walked.each_with_object(Hash.new(0)) do |(way, count), seen|
-        MethodWays.witnessed(way, forked).each { seen[_1] += count }
+      walked.each_with_object(Tally.per_key) do |(way, tests), found|
+        MethodWays.witnessed(way, forked).each { found[_1] += tests }
       end
     end
 
-    # [{ "way", "count" }] of each of possible some call took, as
-    # seen counts them.
+    # [{ "way", "tests" }] of each of possible some call took, as
+    # seen tallies them.
     def self.covered(possible, seen)
       possible.filter_map do |way|
-        count = seen.fetch(MethodWays.matched(way), 0)
-        next unless count.positive?
+        tests = seen.fetch(MethodWays.matched(way)) { Tally.new }
+        next if tests.empty?
 
-        { 'way' => WaysReport.way(way), 'count' => count }
+        { 'way' => WaysReport.way(way), 'tests' => tests }
       end
     end
   end

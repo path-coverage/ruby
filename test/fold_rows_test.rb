@@ -9,7 +9,7 @@ class FoldRowsTest < TidTest
   ) do
     decisions = [
       {
-        operator: '&&', counts: [1, 1, 1],
+        operator: '&&',
         cells: [true, false, false],
         operands: [
           { text: 'ok?(id)', cells: [true, true, false] },
@@ -27,12 +27,11 @@ class FoldRowsTest < TidTest
 
   test 'gae535', %w(
   | a tree opens, for each decision, with a row naming its
-  | operator and each path's count, how many times it was
-  | taken; its operands branch below
+  | operator; its operands branch below
   ) do
     decisions = [
       {
-        operator: '&&', counts: [0, 1284, 1],
+        operator: '&&',
         cells: [false, true, false],
         operands: [
           { text: 'ok?(id)', cells: [true, true, false] },
@@ -42,9 +41,8 @@ class FoldRowsTest < TidTest
     ]
     rows = rows_of(decisions)
     decision = rows.first
-    assert_equal ['decision', '&&', [0, 1284, 1]],
-                 [decision[:kind], decision[:label][:text],
-                  decision[:counts]]
+    assert_equal %w(decision &&),
+                 [decision[:kind], decision[:label][:text]]
     assert_equal %w(ths lhs), branches(rows)
   end
 
@@ -62,7 +60,7 @@ class FoldRowsTest < TidTest
     }
     decisions = [
       {
-        operator: '&&', counts: [2, 1], cells: [true, false],
+        operator: '&&', cells: [true, false],
         operands: [{ text: 'ok?(id)', cells: [true, true] }, either]
       }
     ]
@@ -87,7 +85,7 @@ class FoldRowsTest < TidTest
     }
     decisions = [
       {
-        operator: '&&', counts: [1, 1], cells: [true, true],
+        operator: '&&', cells: [true, true],
         operands: [
           either, { text: 'id.size == 6', cells: [true, true] }
         ]
@@ -113,7 +111,7 @@ class FoldRowsTest < TidTest
     }
     decisions = [
       {
-        operator: '?:', counts: [0, 1, 2], cells: [false, true, nil],
+        operator: '?:', cells: [false, true, nil],
         operands: [
           { text: 'ok?(id)', cells: [true, true, false] },
           { arm: :then, text: 'new?(id) && id.size == 6',
@@ -145,7 +143,7 @@ class FoldRowsTest < TidTest
     }
     decisions = [
       {
-        operator: 'if', counts: [0, 1, 2], cells: [nil, nil, nil],
+        operator: 'if', cells: [nil, nil, nil],
         operands: [
           both,
           { arm: :then, text: 'alpha', cells: [false, true, false],
@@ -167,7 +165,7 @@ class FoldRowsTest < TidTest
   ) do
     decisions = [
       {
-        operator: 'unless', counts: [0, 1], cells: [nil, nil],
+        operator: 'unless', cells: [nil, nil],
         operands: [
           { text: 'x', cells: [false, true] },
           { arm: :then, text: 'alpha', cells: [true, false],
@@ -185,7 +183,7 @@ class FoldRowsTest < TidTest
   ) do
     decisions = [
       {
-        operator: 'if', counts: [1, 1], cells: [nil, nil],
+        operator: 'if', cells: [nil, nil],
         operands: [
           { text: "order[:gift] &&\n     (order[:wrap])",
             cells: [true, false] }
@@ -206,7 +204,7 @@ class FoldRowsTest < TidTest
   ) do
     decisions = [
       {
-        operator: 'if', counts: [1, 1], cells: [nil, nil],
+        operator: 'if', cells: [nil, nil],
         operands: [
           { text: 'order[:pickup]', cells: [false, true] },
           { arm: :then, text: 'return total', leaves: 'return',
@@ -227,7 +225,7 @@ class FoldRowsTest < TidTest
   ) do
     decisions = [
       {
-        operator: 'if', counts: [1, 1], cells: [nil, nil],
+        operator: 'if', cells: [nil, nil],
         at: [50, 17, 50, 34],
         operands: [
           { text: 'order[:pickup]', cells: [false, true],
@@ -250,7 +248,7 @@ class FoldRowsTest < TidTest
   ) do
     decisions = [
       {
-        operator: '?:', counts: [0, 1], cells: [nil, nil],
+        operator: '?:', cells: [nil, nil],
         operands: [
           { text: 'x', cells: [true, false] },
           { arm: :then, text: ':a', cells: [true, false], body: nil },
@@ -270,7 +268,7 @@ class FoldRowsTest < TidTest
   ) do
     decisions = [
       {
-        operator: '&&', counts: [0, 1], cells: [true, false],
+        operator: '&&', cells: [true, false],
         operands: [
           { text: 'ok?(id)', cells: [true, false] },
           { text: 'id.size == 6', cells: [true, nil] }
@@ -296,7 +294,7 @@ class FoldRowsTest < TidTest
     }
     decisions = [
       {
-        operator: 'case', counts: [0, 1], cells: [nil, nil],
+        operator: 'case', cells: [nil, nil],
         operands: [
           { arm: :when, text: ':small', cells: [true, false],
             body: small },
@@ -321,7 +319,7 @@ class FoldRowsTest < TidTest
   ) do
     decisions = [
       {
-        operator: 'any?', counts: [1, 2],
+        operator: 'any?',
         cells: [true, false],
         operands: [
           { text: 'ids', cells: [nil, nil] },
@@ -344,7 +342,7 @@ class FoldRowsTest < TidTest
   ) do
     decisions = [
       {
-        operator: 'select', counts: [0, 1, 2], cells: [nil, nil, nil],
+        operator: 'select', cells: [nil, nil, nil],
         operands: [
           { text: 'ids', cells: ['1 item', '2+ items', '2+ items'] },
           { text: 'id.ok?', cells: ['all true', 'all false', 'both'] }

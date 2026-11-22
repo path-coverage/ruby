@@ -5,14 +5,14 @@ module PathCoverage
   # report lists them: each way the steps one call, or one pass,
   # took, in order, a decision's {"at", "path"}, a loop's {"at",
   # "path", "passes"}, its path how many passes it made, or any
-  # other row's {"at"}, with how many took it.
+  # other row's {"at"}, with the Tally of the tests that took it.
   module WaysReport
-    # [{ "way" => [step, ...], "count" => n }] of walked, { way =>
-    # n }, one unit's ways as a CallTrace counts them, in the order
-    # first taken.
+    # [{ "way" => [step, ...], "tests" => Tally }] of walked, { way
+    # => Tally }, one unit's ways as a CallTrace counts them, in the
+    # order first taken.
     def self.taken(walked)
-      walked.map do |each, count|
-        { 'way' => way(each), 'count' => count }
+      walked.map do |each, tests|
+        { 'way' => way(each), 'tests' => tests }
       end
     end
 
@@ -35,8 +35,9 @@ module PathCoverage
       listed.merge('passes' => passes)
     end
 
-    # { method's entry, or loop's name => { way => count } } of a
-    # JSON report's flows, as a CallTrace counts them: each flow
+    # { method's entry, or loop's name => { way => Tally } } of a
+    # JSON report's flows, its tallies read as JsonReader.load reads
+    # them, as a CallTrace counts them: each flow
     # listing its calls' ways and its loops' passes; a top flow
     # lists neither, as no call runs it.
     def self.ways(report)
@@ -51,11 +52,11 @@ module PathCoverage
       end
     end
 
-    # { way => count } of listed, the unit named unit's ways as
+    # { way => Tally } of listed, the unit named unit's ways as
     # taken lists them.
     def self.read(unit, listed)
       listed.to_h do |each|
-        [each['way'].map { unlisted(unit, _1) }, each['count']]
+        [each['way'].map { unlisted(unit, _1) }, each['tests']]
       end
     end
 

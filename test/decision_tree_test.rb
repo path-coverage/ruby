@@ -7,8 +7,7 @@ class DecisionTreeTest < TidTest
   test 'EuNs10', %w(
   | Example: ok?(id) && id.start_with?('N')
   | The tree names its operator (&&).
-  | It has one column per path, with that path's count.
-  | Paths never taken (count 0) come first.
+  | It has one column per path given, in the order given.
   | Each leaf has its source text, eg ok?(id).
   | The text is cut from the manifest's byte range.
   | Each leaf has its outcome on each path.
@@ -22,20 +21,16 @@ class DecisionTreeTest < TidTest
       end
     RUBY
     decision = condition('&&', 67...74, 78...97)
-    paths = [
-      { path: [true, true], count: 1 },
-      { path: [true, false], count: 0 },
-      { path: [false, nil], count: 1 }
-    ]
+    outcomes = [[true, false], [true, true], [false, nil]]
     expected = {
-      operator: '&&', counts: [0, 1, 1],
+      operator: '&&',
       cells: [false, true, false],
       operands: [
         { text: 'ok?(id)', cells: [true, true, false] },
         { text: "id.start_with?('N')", cells: [false, true, nil] }
       ]
     }
-    actual = PathCoverage::DecisionTree.of(source, decision, paths)
+    actual = tree(source, decision, outcomes)
     assert_equal expected, actual
   end
 
@@ -46,19 +41,16 @@ class DecisionTreeTest < TidTest
   ) do
     source = "def k(ids) = ids.any? { |id| id.odd? }\n"
     decision = condition('any?', 13...16, 29...36)
-    paths = [
-      { path: [nil, true], count: 1 },
-      { path: [nil, false], count: 0 }
-    ]
+    outcomes = [[nil, false], [nil, true]]
     expected = {
-      operator: 'any?', counts: [0, 1],
+      operator: 'any?',
       cells: [false, true],
       operands: [
         { text: 'ids', cells: [nil, nil] },
         { text: 'id.odd?', cells: [false, true] }
       ]
     }
-    actual = PathCoverage::DecisionTree.of(source, decision, paths)
+    actual = tree(source, decision, outcomes)
     assert_equal expected, actual
   end
 
@@ -75,14 +67,12 @@ class DecisionTreeTest < TidTest
     RUBY
     either = condition('||', 28...36, 40...52)
     decision = condition('&&', 16...23, either)
-    paths = [
-      { path: [true, true, nil], count: 2 },
-      { path: [true, false, true], count: 0 },
-      { path: [true, false, false], count: 1 },
-      { path: [false, nil, nil], count: 1 }
+    outcomes = [
+      [true, false, true], [true, true, nil], [true, false, false],
+      [false, nil, nil]
     ]
     expected = {
-      operator: '&&', counts: [0, 2, 1, 1],
+      operator: '&&',
       cells: [true, true, false, false],
       operands: [
         { text: 'ok?(id)', cells: [true, true, true, false] },
@@ -95,7 +85,7 @@ class DecisionTreeTest < TidTest
         }
       ]
     }
-    actual = PathCoverage::DecisionTree.of(source, decision, paths)
+    actual = tree(source, decision, outcomes)
     assert_equal expected, actual
   end
 
@@ -118,14 +108,12 @@ class DecisionTreeTest < TidTest
     decision = condition(
       '?:', 16...23, arm(:then, 26...50, both), arm(:else, 53...56)
     )
-    paths = [
-      { path: [true, true, true], count: 1 },
-      { path: [true, true, false], count: 0 },
-      { path: [true, false, nil], count: 2 },
-      { path: [false, nil, nil], count: 3 }
+    outcomes = [
+      [true, true, false], [true, true, true], [true, false, nil],
+      [false, nil, nil]
     ]
     expected = {
-      operator: '?:', counts: [0, 1, 2, 3],
+      operator: '?:',
       cells: [false, true, false, nil],
       operands: [
         { text: 'ok?(id)', cells: [true, true, true, false] },
@@ -146,7 +134,7 @@ class DecisionTreeTest < TidTest
         }
       ]
     }
-    actual = PathCoverage::DecisionTree.of(source, decision, paths)
+    actual = tree(source, decision, outcomes)
     assert_equal expected, actual
   end
 
@@ -168,12 +156,8 @@ class DecisionTreeTest < TidTest
     RUBY
     decision = PathCoverage::Manifest.decisions(source,
                                                 'k.rb').values.first
-    paths = [
-      { path: [true], count: 1 },
-      { path: [false], count: 2 }
-    ]
     expected = {
-      operator: 'if', counts: [1, 2],
+      operator: 'if',
       cells: [nil, nil],
       operands: [
         { text: 'order.big? && order.new?', cells: [true, false] },
@@ -183,7 +167,7 @@ class DecisionTreeTest < TidTest
           body: nil }
       ]
     }
-    actual = PathCoverage::DecisionTree.of(source, decision, paths)
+    actual = tree(source, decision, [[true], [false]])
     assert_equal expected, actual
   end
 
@@ -200,19 +184,15 @@ class DecisionTreeTest < TidTest
     RUBY
     decision = PathCoverage::Manifest.decisions(source,
                                                 'k.rb').values.first
-    paths = [
-      { path: [true], count: 1 },
-      { path: [false], count: 0 }
-    ]
     expected = {
-      operator: 'if', counts: [0, 1], cells: [nil, nil],
+      operator: 'if', cells: [nil, nil],
       operands: [
         { text: 'x', cells: [false, true] },
         { arm: :then, text: nil, leaves: nil, cells: [false, true],
           body: nil }
       ]
     }
-    actual = PathCoverage::DecisionTree.of(source, decision, paths)
+    actual = tree(source, decision, [[false], [true]])
     assert_equal expected, actual
   end
 
@@ -233,12 +213,8 @@ class DecisionTreeTest < TidTest
     decision = condition(
       'unless', 24...34, arm(:then, 39...40), arm(:else, 52...53)
     )
-    paths = [
-      { path: [true], count: 1 },
-      { path: [false], count: 0 }
-    ]
     expected = {
-      operator: 'unless', counts: [0, 1], cells: [nil, nil],
+      operator: 'unless', cells: [nil, nil],
       operands: [
         { text: 'order.big?', cells: [false, true] },
         { arm: :then, text: '5', leaves: nil, cells: [true, false],
@@ -247,7 +223,7 @@ class DecisionTreeTest < TidTest
           body: nil }
       ]
     }
-    actual = PathCoverage::DecisionTree.of(source, decision, paths)
+    actual = tree(source, decision, [[false], [true]])
     assert_equal expected, actual
   end
 
@@ -278,14 +254,12 @@ class DecisionTreeTest < TidTest
       'case', arm(:when, 37...43, small), arm(:when, 62...67, text),
       arm(:else, 79...85)
     )
-    paths = [
-      { path: [true, nil, nil], count: 1 },
-      { path: [false, true, nil], count: 0 },
-      { path: [false, false, true], count: 2 },
-      { path: [false, false, false], count: 0 }
+    outcomes = [
+      [false, true, nil], [false, false, false], [true, nil, nil],
+      [false, false, true]
     ]
     expected = {
-      operator: 'case', counts: [0, 0, 1, 2],
+      operator: 'case',
       cells: [nil, nil, nil, nil],
       operands: [
         {
@@ -315,7 +289,7 @@ class DecisionTreeTest < TidTest
         }
       ]
     }
-    actual = PathCoverage::DecisionTree.of(source, decision, paths)
+    actual = tree(source, decision, outcomes)
     assert_equal expected, actual
   end
 
@@ -327,11 +301,7 @@ class DecisionTreeTest < TidTest
   | So the rows read as the code does.
   ) do
     source = "def k(a, b, c) = (a || b).any? && c\n"
-    found = PathCoverage::Manifest.decisions(source, 'k.rb')
-    decision = found.values.first
-    possible = PathCoverage::DecisionPaths.possible(decision)
-    paths = possible.map { |path| { path:, count: 0 } }
-    tree = PathCoverage::DecisionTree.of(source, decision, paths)
+    tree = possible_tree(source)
     inner, leaf = tree[:operands].first[:operands]
     assert_equal ['( ||', ').any?'], [inner[:label], leaf[:text]]
   end
@@ -344,12 +314,7 @@ class DecisionTreeTest < TidTest
   | nil.
   ) do
     source = "def owner_of(user) = user&.account&.owner\n"
-    found = PathCoverage::Manifest.decisions(source, 'k.rb')
-    decision = found.values.first
-    possible = PathCoverage::DecisionPaths.possible(decision)
-    paths = possible.map { |path| { path:, count: 0 } }
-    tree = PathCoverage::DecisionTree.of(source, decision, paths)
-    texts = tree[:operands].map { _1[:text] }
+    texts = possible_tree(source)[:operands].map { _1[:text] }
     assert_equal %w(user account), texts
   end
 
@@ -372,8 +337,7 @@ class DecisionTreeTest < TidTest
     decisions = PathCoverage::Manifest.decisions(source, 'k.rb')
     trees = decisions.transform_values do |decision|
       possible = PathCoverage::DecisionPaths.possible(decision)
-      paths = possible.map { |path| { path:, count: 0 } }
-      PathCoverage::DecisionTree.of(source, decision, paths)
+      tree(source, decision, possible)
     end
     labels = trees.transform_values { [_1[:operator], _1[:label]] }
     expected = {
@@ -383,8 +347,8 @@ class DecisionTreeTest < TidTest
   end
 
   test 'EuNs87', %w(
-  | Example: case x when 1 then :one else :other end, each path
-  | taken once
+  | Example: case x when 1 then :one else :other end, a column
+  | for each of its paths
   | Its else is taken on each path its one when did not match,
   | and not on the one it did.
   ) do
@@ -396,13 +360,26 @@ class DecisionTreeTest < TidTest
         end
       end
     RUBY
+    operands = possible_tree(source)[:operands]
+    arms = operands.map { [_1[:arm], _1[:cells]] }
+    expected = [[:when, [true, false]], [:else, [false, true]]]
+    assert_equal expected, arms
+  end
+
+  private
+
+  # The tree of decision, in source, a column for each of outcomes,
+  # each path's outcomes, in their order.
+  def tree(source, decision, outcomes)
+    PathCoverage::DecisionTree.built(source, decision, outcomes)
+  end
+
+  # The tree of source's one decision, a column for each of its
+  # possible paths, in their order.
+  def possible_tree(source)
     found = PathCoverage::Manifest.decisions(source, 'k.rb')
     decision = found.values.first
     possible = PathCoverage::DecisionPaths.possible(decision)
-    paths = possible.map { |path| { path:, count: 1 } }
-    tree = PathCoverage::DecisionTree.of(source, decision, paths)
-    arms = tree[:operands].map { [_1[:arm], _1[:cells]] }
-    expected = [[:when, [true, false]], [:else, [false, true]]]
-    assert_equal expected, arms
+    tree(source, decision, possible)
   end
 end

@@ -17,7 +17,7 @@ class KernelTest < TidTest
     kata = { 'id' => 'Kp9sA2' }
     assert_same kata, PathCoverage.record(decision, 0, kata)
 
-    expected = { truthy: 1, falsy: 0 }
+    expected = { truthy: tally(1), falsy: tally(0) }
     actual = PathCoverage.recorder.counts[[decision, 0]]
     assert_equal expected, actual
   end
@@ -37,8 +37,8 @@ class KernelTest < TidTest
     t.load('kata.rb')::Kata.kata?('N1')
     decision = 'kata.rb:3:23'
     expected = {
-      [decision, 0] => { truthy: 1, falsy: 0 },
-      [decision, 1] => { truthy: 1, falsy: 0 }
+      [decision, 0] => { truthy: tally(1), falsy: tally(0) },
+      [decision, 1] => { truthy: tally(1), falsy: tally(0) }
     }
     assert_equal expected, PathCoverage.recorder.counts
   end
@@ -80,8 +80,8 @@ class KernelTest < TidTest
     json = t.json
     expected = {
       'group.rb:3:24' => [
-        { 'truthy' => 1, 'falsy' => 0 },
-        { 'truthy' => 1, 'falsy' => 0 }
+        { 'truthy' => listed(1), 'falsy' => listed(0) },
+        { 'truthy' => listed(1), 'falsy' => listed(0) }
       ]
     }
     assert_equal expected, json['decisions']
@@ -114,7 +114,7 @@ class KernelTest < TidTest
     values = [match.digits('k42'), match.digits('x'),
               match.parity(3), match.parity(2)]
     assert_equal ['42', nil, :odd, :even], values
-    both = { [true] => 1, [false] => 1 }
+    both = { [true] => tally(1), [false] => tally(1) }
     paths = PathCoverage.recorder.decision_paths
     assert_equal [both, both],
                  paths.values_at('match.rb:4:4', 'match.rb:9:4')
@@ -167,7 +167,7 @@ class KernelTest < TidTest
     t.start
     assert_equal [3, 4, 5], t.load('window.rb')::Window.of(1..8)
     paths = PathCoverage.recorder.decision_paths['window.rb:2:41']
-    assert_equal({ [true] => 3, [false] => 5 }, paths)
+    assert_equal({ [true] => tally(3), [false] => tally(5) }, paths)
   end
 
   test '6rTSc5', %w(
@@ -184,6 +184,33 @@ class KernelTest < TidTest
     RUBY
     t.start { ignore '&&' }
     assert_equal [3, 5], t.load('odd.rb')::Odd.of(1..8)
+  end
+
+  test '6rTSc6', %w(
+  | Example: fee, a ?:, called as a member in a thread that names
+  | FeeTest#test_member under way, then not as a member in this
+  | test
+  | Each path's tally names the test that took it: PathCoverage.
+  | testing, for a framework with no hook here, marks the thread
+  | it is called in.
+  ) do |t|
+    t.write(<<~RUBY, 'fee.rb')
+      module Fee
+        def self.fee(member) = member ? 5 : 7
+      end
+    RUBY
+    t.start
+    fee = t.load('fee.rb')::Fee
+    member = 'FeeTest#test_member'
+    Thread.new do
+      PathCoverage.testing(member)
+      fee.fee(true)
+    end.join
+    fee.fee(false)
+    expected = { [true] => tally(1, test: member),
+                 [false] => tally(1) }
+    paths = PathCoverage.recorder.decision_paths['fee.rb:2:32']
+    assert_equal expected, paths
   end
 
   test '6rTS42', %w(
@@ -271,8 +298,8 @@ class KernelTest < TidTest
     passes = [[[paid, [true]]], [[paid, [false]]]]
     way = [[block, ['2+ items'], Set[*passes]]]
     expected = {
-      block => passes.to_h { [_1, 1] },
-      'orders.rb:2:2' => { way => 1 }
+      block => passes.to_h { [_1, tally(1)] },
+      'orders.rb:2:2' => { way => tally(1) }
     }
     assert_equal expected, PathCoverage.recorder.trace.ways
   end
@@ -309,7 +336,7 @@ class KernelTest < TidTest
     end
     block = { 'at' => '4:16', 'path' => ['2+ items'],
               'passes' => [unpaid, paid] }
-    each = ->(way) { { 'way' => way, 'count' => 1 } }
+    each = ->(way) { { 'way' => way, 'tests' => listed(1) } }
     both = [each.call(paid), each.call(unpaid)]
     expected = [[each.call([block])], { '4:16' => both }, both, []]
     actual = flow.values_at('taken', 'passes', 'covered', 'gaps')
@@ -349,7 +376,7 @@ class KernelTest < TidTest
     test = { 'at' => '4:10', 'path' => [true, true] }
     covered = [true, false].map do |urgent|
       { 'way' => [test, { 'at' => '6:06', 'path' => [urgent] }],
-        'count' => 1 }
+        'tests' => listed(1) }
     end
     assert_equal covered, flow['covered']
   end
@@ -428,7 +455,7 @@ class KernelTest < TidTest
     flow = merged['flows']['orders.rb:2:2']
     covered = [true, false].map do |outcome|
       { 'way' => [{ 'at' => '5:06', 'path' => [outcome] }],
-        'count' => 1 }
+        'tests' => listed(1) }
     end
     assert_equal [covered, []], flow.values_at('covered', 'gaps')
   end
@@ -466,7 +493,7 @@ class KernelTest < TidTest
     some = { 'at' => '4:16', 'path' => ['1+ items'] }
     paid = [true, false].map { { 'at' => '5:06', 'path' => [_1] } }
     covered = [[none], [some, paid[0]]].map do |way|
-      { 'way' => way, 'count' => 1 }
+      { 'way' => way, 'tests' => listed(1) }
     end
     assert_equal [covered, [[some, paid[1]]]],
                  flow.values_at('covered', 'gaps')
@@ -525,7 +552,7 @@ class KernelTest < TidTest
        { 'at' => '4:11', 'path' => [second] }]
     end
     expected = [
-      [{ 'way' => way.call(true, true), 'count' => 1 }],
+      [{ 'way' => way.call(true, true), 'tests' => listed(1) }],
       [way.call(false, false)],
       [way.call(true, false), way.call(false, true)], []
     ]
@@ -547,7 +574,8 @@ class KernelTest < TidTest
     PathCoverage.on_call_event(point.new(:call, 2), Set[])
     trace.reach('shipping.rb:2:2')
     PathCoverage.on_call_event(point.new(:return, 2), Set[])
-    assert_equal({ 'shipping.rb:2:2' => { [] => 1 } }, trace.ways)
+    assert_equal({ 'shipping.rb:2:2' => { [] => tally(1) } },
+                 trace.ways)
   end
 
   test '6rTSr8', %w(
@@ -565,7 +593,7 @@ class KernelTest < TidTest
     2.times { PathCoverage.on_call_event(call, Set[2]) }
     trace.reach('parse.rb:2:2')
     PathCoverage.on_call_event(point.new(:return, 2), Set[2])
-    assert_equal({ 'parse.rb:2:2' => { [] => 1 } }, trace.ways)
+    assert_equal({ 'parse.rb:2:2' => { [] => tally(1) } }, trace.ways)
   end
 
   test '6rTSr9', %w(
@@ -626,16 +654,16 @@ class KernelTest < TidTest
       'fee.rb:2:51' => {
         'leaves' => [%w(2:23 2:50)],
         'taken' => [
-          { 'path' => [true], 'count' => 1 },
-          { 'path' => [false], 'count' => 0 }
+          { 'path' => [true], 'tests' => listed(1) },
+          { 'path' => [false], 'tests' => listed(0) }
         ]
       },
       'fee.rb:2:23' => {
         'leaves' => [%w(2:23 2:36), %w(2:40 2:50)],
         'taken' => [
-          { 'path' => [true, nil], 'count' => 1 },
-          { 'path' => [false, true], 'count' => 0 },
-          { 'path' => [false, false], 'count' => 0 }
+          { 'path' => [true, nil], 'tests' => listed(1) },
+          { 'path' => [false, true], 'tests' => listed(0) },
+          { 'path' => [false, false], 'tests' => listed(0) }
         ]
       }
     }
@@ -799,8 +827,8 @@ class KernelTest < TidTest
                cache_writes.rb:6:4).to_h do |decision|
       [decision, json['paths'][decision]['taken']]
     end
-    both = [{ 'path' => [true], 'count' => 1 },
-            { 'path' => [false], 'count' => 1 }]
+    both = [{ 'path' => [true], 'tests' => listed(1) },
+            { 'path' => [false], 'tests' => listed(1) }]
     expected = {
       'cache_writes.rb:3:4' => both, 'cache_writes.rb:6:4' => both
     }
@@ -863,10 +891,12 @@ class KernelTest < TidTest
     ats = %w(2:2 8:4 11:4 12:4 13:4)
     decisions = ats.map { "memo_writes.rb:#{_1}" }
     counts = decisions.to_h do |decision|
-      [decision, json['paths'][decision]['taken'].map { _1['count'] }]
+      [decision, json['paths'][decision]['taken'].map { _1['tests'] }]
     end
-    expected = decisions.to_h { |decision| [decision, [1, 1]] }
-    expected['memo_writes.rb:2:2'] = [0, 1]
+    expected = decisions.to_h do |decision|
+      [decision, [listed(1), listed(1)]]
+    end
+    expected['memo_writes.rb:2:2'] = [listed(0), listed(1)]
     assert_equal expected, counts
   end
 
@@ -929,9 +959,9 @@ class KernelTest < TidTest
 
     json = t.json
     expected = [
-      { 'path' => ['not nil', 'not nil'], 'count' => 1 },
-      { 'path' => ['not nil', 'nil'], 'count' => 1 },
-      { 'path' => ['nil', nil], 'count' => 1 }
+      { 'path' => ['not nil', 'not nil'], 'tests' => listed(1) },
+      { 'path' => ['not nil', 'nil'], 'tests' => listed(1) },
+      { 'path' => ['nil', nil], 'tests' => listed(1) }
     ]
     assert_equal expected, json['paths']['safe_owner.rb:4:4']['taken']
   end
@@ -997,7 +1027,7 @@ class KernelTest < TidTest
 
     json = t.json
     taken = json['paths']['safe_admin.rb:6:4']['taken']
-    assert_equal([1, 1, 1, 1], taken.map { _1['count'] })
+    assert_equal([listed(1)] * 4, taken.map { _1['tests'] })
     rows = of_kind(fold_at(t, 'safe_admin.rb:6'), 'operand')
     texts = rows.map { shown(_1).first }
     assert_equal ['ok', 'user', 'admin?'], texts
@@ -1038,7 +1068,7 @@ class KernelTest < TidTest
 
     json = t.json
     taken = json['paths']['safe_label.rb:6:4']['taken']
-    assert_equal([1, 1, 1], taken.map { _1['count'] })
+    assert_equal([listed(1)] * 3, taken.map { _1['tests'] })
   end
 
   test '6rTS5b', %w(
@@ -1151,7 +1181,7 @@ class KernelTest < TidTest
 
     json = t.json
     taken = json['paths']['safe_rename.rb:10:4']['taken']
-    assert_equal([1, 1], taken.map { _1['count'] })
+    assert_equal([listed(1)] * 2, taken.map { _1['tests'] })
   end
 
   test '6rTS49', %w(
@@ -1611,7 +1641,8 @@ class KernelTest < TidTest
     plain = calls.call(Plain6rTS6a)
     actual = calls.call(ship)
     assert_equal [[6, 8, 0], plain], [actual, actual]
-    expected = { 'ship6a.rb:2:2' => 2, 'ship6a.rb:6:2' => 1 }
+    expected = { 'ship6a.rb:2:2' => tally(2),
+                 'ship6a.rb:6:2' => tally(1) }
     assert_equal expected, PathCoverage.recorder.reached
     assert_output('', '') { t.report }
   end
@@ -1637,7 +1668,7 @@ class KernelTest < TidTest
     t.load('ship6b.rb')::Ship.ship(3)
     t.report
     assert_equal [%w(ship 1), %w(4:13 1)], flow_taken(t, 2)
-    assert_equal({ 'ship6b.rb:2:2' => 1 }, t.json['reached'])
+    assert_equal({ 'ship6b.rb:2:2' => listed(1) }, t.json['reached'])
   end
 
   test '6rTS6c', %w(
@@ -1798,13 +1829,14 @@ class KernelTest < TidTest
     expected = {
       "#{t.file}:2:2" => {
         'name' => 'fee', 'first' => 2, 'last' => 2, 'ways' => 2,
-        'calls' => 1,
+        'calls' => listed(1),
         'rows' => [
           { 'at' => '2:26', 'top' => '?:', 'paths' => 2, 'taken' => 1,
             'decision' => "#{t.file}:2:26" }
         ],
-        'taken' => [{ 'way' => big, 'count' => 1 }], 'passes' => {},
-        'covered' => [{ 'way' => big, 'count' => 1 }],
+        'taken' => [{ 'way' => big, 'tests' => listed(1) }],
+        'passes' => {},
+        'covered' => [{ 'way' => big, 'tests' => listed(1) }],
         'gaps' => [small], 'impossible' => [],
         'impossible_taken' => []
       }
@@ -1838,10 +1870,10 @@ class KernelTest < TidTest
     expected = {
       "#{t.file}:2:2" => {
         'name' => 'of', 'first' => 2, 'last' => 6, 'ways' => 2,
-        'calls' => 1, 'rows' => [],
-        'taken' => [{ 'way' => completed, 'count' => 1 }],
+        'calls' => listed(1), 'rows' => [],
+        'taken' => [{ 'way' => completed, 'tests' => listed(1) }],
         'passes' => {},
-        'covered' => [{ 'way' => completed, 'count' => 1 }],
+        'covered' => [{ 'way' => completed, 'tests' => listed(1) }],
         'gaps' => [ran], 'impossible' => [],
         'impossible_taken' => []
       }
@@ -1875,8 +1907,8 @@ class KernelTest < TidTest
     flow = t.json['flows']["#{t.file}:2:2"]
     taken = flow.slice('taken', 'covered', 'gaps')
     expected = {
-      'taken' => [{ 'way' => ran, 'count' => 1 }],
-      'covered' => [{ 'way' => ran, 'count' => 1 }],
+      'taken' => [{ 'way' => ran, 'tests' => listed(1) }],
+      'covered' => [{ 'way' => ran, 'tests' => listed(1) }],
       'gaps' => [completed]
     }
     assert_equal expected, taken
@@ -1904,7 +1936,7 @@ class KernelTest < TidTest
     flow = t.json['flows']["#{t.file}:2:2"]
     expected = {
       'ways' => 2,
-      'taken' => [{ 'way' => completed, 'count' => 1 }],
+      'taken' => [{ 'way' => completed, 'tests' => listed(1) }],
       'gaps' => [ran]
     }
     assert_equal expected, flow.slice('ways', 'taken', 'gaps')
@@ -1933,7 +1965,8 @@ class KernelTest < TidTest
     flow = t.json['flows']["#{t.file}:2:2"]
     expected = {
       'ways' => 2,
-      'taken' => [{ 'way' => [{ 'at' => '3:04' }], 'count' => 1 }],
+      'taken' => [{ 'way' => [{ 'at' => '3:04' }],
+                    'tests' => listed(1) }],
       'gaps' => [[{ 'at' => '4:02', 'path' => ['rescue 1'] }]]
     }
     assert_equal expected, flow.slice('ways', 'taken', 'gaps')
@@ -2209,7 +2242,7 @@ class KernelTest < TidTest
       JSON.parse(File.read("#{run_dir}/path_coverage.json"))
     end
     taken = jsons.last['paths'].values.first['taken']
-    assert_equal([0, 1], taken.map { _1['count'] })
+    assert_equal([listed(0), listed(1)], taken.map { _1['tests'] })
   end
 
   test '6rTS7a', %w(
@@ -2306,8 +2339,8 @@ class KernelTest < TidTest
       'gate.rb:3:4' => {
         'leaves' => [%w(3:4 3:18)],
         'taken' => [
-          { 'path' => [true], 'count' => 1 },
-          { 'path' => [false], 'count' => 1 }
+          { 'path' => [true], 'tests' => listed(1) },
+          { 'path' => [false], 'tests' => listed(1) }
         ]
       }
     }
@@ -2343,10 +2376,11 @@ class KernelTest < TidTest
     assert_output('') { t.report }
 
     taken = t.json['paths'].transform_values do |decision|
-      decision['taken'].map { [_1['path'], _1['count']] }
+      decision['taken'].map { [_1['path'], _1['tests']] }
     end
     or_paths = [
-      [[true, true], 1], [[true, false], 1], [[false, nil], 1]
+      [[true, true], listed(1)], [[true, false], listed(1)],
+      [[false, nil], listed(1)]
     ]
     assert_includes taken.values, or_paths
   end

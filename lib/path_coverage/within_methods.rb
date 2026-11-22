@@ -7,6 +7,7 @@ require_relative 'method_loops'
 require_relative 'method_statements'
 require_relative 'method_ways'
 require_relative 'source_lines'
+require_relative 'tally'
 
 module PathCoverage
   # What is measured within each method of a covered file.
@@ -120,10 +121,17 @@ module PathCoverage
       context = [source, decisions, [paths, reached], lister]
       MethodStatements.of(source, path, decisions).to_h do |key, rows|
         count = lister.count(key, rows)
-        named = [*titles[key], count, reached&.fetch(key, 0)]
+        named = [*titles[key], count, calls_of(reached, key)]
         shown = method_flow(key, rows, named, context)
         [key, shown.merge(lister.lists(key, rows, count))]
       end
+    end
+
+    # The Tally of the calls of the def at key, its entry's reaches
+    # in reached, empty for one never called; nil when reached is
+    # nil, not known.
+    def self.calls_of(reached, key)
+      reached&.fetch(key) { Tally.new }
     end
 
     # The flow of the def at key, its rows, named as flow takes
@@ -211,8 +219,9 @@ module PathCoverage
 
     # The flow of the def at decision, named name, ending on line
     # last, with ways through it, as ways folds them, and calls,
-    # how many times it was called, nil for a top flow, which is no
-    # method's, or when not known: its first line, from decision, and
+    # the Tally of the tests that called it, nil for a top flow,
+    # which is no method's, or when not known: its first line, from
+    # decision, and
     # a row for each [statement, taken] of rows.
     def self.flow(decision, (name, last, ways, calls), rows)
       first = Integer(decision.split(':')[-2])

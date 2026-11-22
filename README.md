@@ -67,7 +67,20 @@ PathCoverage.start do
   loops                          # count each loop as a decision: 0 items
                                  # or 1+ items (off by default)
 end
+require 'path_coverage/minitest' # tally each count by the Minitest test
+                                 # that made it
 ```
+
+Every count in `path_coverage.json` is a tally by test, so it tells which
+tests take which paths. `require 'path_coverage/minitest'` marks each
+Minitest test under way, named by its class and name, eg
+`KataTest#test_ok`. Another framework names its test with
+`PathCoverage.testing(id)` as it starts, eg in an RSpec `around` hook, and
+`PathCoverage.testing(PathCoverage::Tally::NO_TEST)` as it ends. Code run
+under no test, eg a file's load, counts under `(no test)`. The test under
+way is kept per thread, so tests run in parallel threads, eg with
+`parallelize_me!`, count apart, and a thread a test starts counts under
+that test.
 
 ## Ignoring and treating
 
@@ -247,7 +260,8 @@ As the process exits:
   it alone: `PathCoverage::Render.from_json(config)`, where `config` is a
   `PathCoverage::Configuration` built from the same settings block.
   Given several runs' reports, `Render.from_json(config, paths)` adds
-  their counts together first, so the report shows only the gaps that
+  their tallies together first, test by test, so the report shows only
+  the gaps that
   every run left. A report whose kinds, `ignored` or `treats` differ
   from `config`'s is refused, as its decisions list their paths
   differently.
@@ -272,7 +286,7 @@ order; a leaf that short-circuiting skipped is not on it. Each leaf is
 quoted as a Markdown code span, on one line, its fence one backtick longer
 than any run of backticks inside it. The gap lines are for people; a tool
 should read the JSON, whose `paths` give each decision's leaves as
-`line:column` spans, and each possible path with its count.
+`line:column` spans, and each possible path with the tests that took it.
 
 A decision is an outermost condition. Its leaves are numbered left to right
 across the whole of it, nested conditions included. A condition inside a
@@ -368,7 +382,7 @@ with a row for each statement that shapes its paths: each decision, each
 `x = 1`, runs exactly when what holds it does, so is no row. A decision's
 row counts its paths; a `return` or `raise` row is one path, taken
 when it is reached. A method's total adds up its rows. Its `calls`
-count how many times it was called, so a method never called is a gap,
+tally the tests that called it, so a method never called is a gap,
 even one with no rows. A file's code outside any method gets a flow
 of its own.
 
@@ -578,7 +592,7 @@ test:
   Paths alone: 65 / 84 (77.38%)
   Paths combined: 3 / 3 (100.00%)
 SimpleCov report: .../reports/index.html
-PathCov report: .../reports/paths/index.html
+PathCov report: .../reports/paths/path_coverage.json
 coverage: ALLOWED
 ```
 

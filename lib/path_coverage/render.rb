@@ -7,6 +7,7 @@ require_relative 'manifest'
 require_relative 'paths_report'
 require_relative 'post'
 require_relative 'report_text'
+require_relative 'tally'
 require_relative 'decision_paths'
 require_relative 'within_methods'
 
@@ -66,13 +67,15 @@ module PathCoverage
 
     # decision_paths with every decision in files that it lacks, eg
     # from a JSON report with no paths, given each possible
-    # path at a count of zero: unable to say which paths such
+    # path with an empty Tally: unable to say which paths such
     # a decision took, the report claims none.
     def self.every_decision(decision_paths, files)
       none = files.values.each_with_object({}) do |parsed, all|
         parsed[:decisions].each do |decision, condition|
           possible = DecisionPaths.possible(condition)
-          all[decision] = possible.map { |path| { path:, count: 0 } }
+          all[decision] = possible.map do |path|
+            { path:, tests: Tally.new }
+          end
         end
       end
       none.merge(decision_paths)

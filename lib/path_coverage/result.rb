@@ -1,37 +1,35 @@
 require_relative 'decision_paths'
+require_relative 'tally'
 
 module PathCoverage
   # What a run found: every decision the manifest knows of, with
-  # the counts its operands were recorded with. Every
+  # the Tallies its operands were recorded with. Every
   # reporter builds on this.
   class Result
-    NEVER_RAN = { truthy: 0, falsy: 0 }.freeze
-
     # decisions is { decision => Condition }, from the manifest;
-    # counts is { [decision, index] => counts } and decision_paths is
-    # { decision => { path => evaluations } }, both from the
-    # recorder.
+    # counts is { [decision, index] => { truthy:, falsy: } } of
+    # Tallies and decision_paths is { decision => { path => Tally } },
+    # both from the recorder.
     def initialize(decisions, counts, decision_paths = {})
       @decisions = decisions
       @counts = counts
       @decision_paths = decision_paths
     end
 
-    # { decision => [{ path:, count: }, ...] }: every possible path
-    # of each decision, as DecisionPaths gives them, with the
-    # number of evaluations that took it, zero for one never
-    # taken.
+    # { decision => [{ path:, tests: }, ...] }: every possible path
+    # of each decision, as DecisionPaths gives them, with the Tally
+    # of the evaluations that took it, empty for one never taken.
     def paths
       @decisions.to_h do |decision, condition|
         taken = @decision_paths.fetch(decision, {})
         all = DecisionPaths.possible(condition).map do |path|
-          { path:, count: taken.fetch(path, 0) }
+          { path:, tests: taken.fetch(path) { Tally.new } }
         end
         [decision, all]
       end
     end
 
-    # { decision => { path => evaluations } } of each path taken
+    # { decision => { path => Tally } } of each path taken
     # that is none of its decision's possible paths, eg a &. receiver
     # nil though treated as present; only decisions with one. Such a
     # path shows a treatment to be wrong, so it is reported, never
@@ -51,8 +49,9 @@ module PathCoverage
     end
 
     # { decision => [counts of operand 0, counts of operand 1, ...] },
-    # with zero counts for an operand that never ran, and
-    # only: naming the one outcome a fixed leaf can have.
+    # each { truthy:, falsy: } of Tallies, empty for an operand that
+    # never ran, and only: naming the one outcome a fixed leaf can
+    # have.
     def operands
       @decisions.to_h do |decision, condition|
         leaves = condition.leaves.each_with_index.map do |range, i|
@@ -71,9 +70,11 @@ module PathCoverage
       only ? counts.merge(only:) : counts
     end
 
-    # The recorded counts of one operand, or zeros.
+    # The recorded Tallies of one operand, or empty ones.
     def counts_of(decision, index)
-      @counts.fetch([decision, index], NEVER_RAN)
+      @counts.fetch([decision, index]) do
+        { truthy: Tally.new, falsy: Tally.new }
+      end
     end
   end
 end

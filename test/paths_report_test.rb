@@ -16,9 +16,9 @@ class PathsReportTest < TidTest
     decisions = { 'k.rb:2:2' => decision }
     files = { '/app/k.rb' => { source:, decisions: } }
     taken = [
-      { path: [true, true], count: 1 },
-      { path: [true, false], count: 0 },
-      { path: [false, nil], count: 2 }
+      { path: [true, true], tests: tally(1) },
+      { path: [true, false], tests: tally(0) },
+      { path: [false, nil], tests: tally(2) }
     ]
     expected = {
       'k.rb:2:2' => {

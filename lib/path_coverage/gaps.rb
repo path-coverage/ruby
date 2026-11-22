@@ -59,7 +59,7 @@ module PathCoverage
     # texts being each leaf's source text.
     def self.path_gaps(decision, paths, texts)
       paths.each_with_object([]) do |each, lines|
-        next unless each[:count].zero?
+        next unless each[:tests].empty?
 
         named = steps(each[:path], texts)
         lines << "#{decision} path never taken: #{named}"
@@ -83,15 +83,15 @@ module PathCoverage
     def self.operand_gap(counts)
       return ['never evaluated'] if never_ran?(counts)
       return [] if counts[:only]
-      return ['never true'] if counts[:truthy].zero?
-      return ['never false'] if counts[:falsy].zero?
+      return ['never true'] if counts[:truthy].empty?
+      return ['never false'] if counts[:falsy].empty?
 
       []
     end
 
     # True when the operand was never recorded either way.
     def self.never_ran?(counts)
-      counts[:truthy].zero? && counts[:falsy].zero?
+      counts[:truthy].empty? && counts[:falsy].empty?
     end
   end
 end

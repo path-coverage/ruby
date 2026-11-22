@@ -26,8 +26,8 @@ class RecorderTest < TidTest
     recorder.record(decision, 1, false)
     recorder.record(decision, 0, nil) # so new?(id) never runs
     expected = {
-      [decision, 0] => { truthy: 2, falsy: 1 },
-      [decision, 1] => { truthy: 1, falsy: 1 }
+      [decision, 0] => { truthy: tally(2), falsy: tally(1) },
+      [decision, 1] => { truthy: tally(1), falsy: tally(1) }
     }
     assert_equal expected, recorder.counts
   end
@@ -48,8 +48,8 @@ class RecorderTest < TidTest
     trail = recorder.enter(decision, 2)
     recorder.record(decision, 0, nil)
     assert_nil recorder.leave(trail, nil)
-    expected = { decision => { [true, false] => 1,
-                               [false, nil] => 1 } }
+    expected = { decision => { [true, false] => tally(1),
+                               [false, nil] => tally(1) } }
     assert_equal expected, recorder.decision_paths
   end
 
@@ -77,8 +77,8 @@ class RecorderTest < TidTest
     resume.push(:resume)
     other.join
     recorder.leave(trail, true)
-    expected = { decision => { [false, nil] => 1,
-                               [true, true] => 1 } }
+    expected = { decision => { [false, nil] => tally(1),
+                               [true, true] => tally(1) } }
     assert_equal expected, recorder.decision_paths
   end
 
@@ -102,7 +102,7 @@ class RecorderTest < TidTest
     trail = recorder.enter(decision, 2)
     recorder.record(decision, 0, true)
     recorder.leave(trail, true)
-    expected = { decision => { [true, nil] => 1 } }
+    expected = { decision => { [true, nil] => tally(1) } }
     assert_equal expected, recorder.decision_paths
   end
 
@@ -150,9 +150,10 @@ class RecorderTest < TidTest
     evaluate.call([0, 1, 2], :missed)
     expected = {
       decision => {
-        [true, nil, nil] => 1,
-        [false, true, nil] => 1, [false, false, true] => 1,
-        [false, false, false] => 1
+        [true, nil, nil] => tally(1),
+        [false, true, nil] => tally(1),
+        [false, false, true] => tally(1),
+        [false, false, false] => tally(1)
       }
     }
     assert_equal expected, recorder.decision_paths
@@ -169,7 +170,7 @@ class RecorderTest < TidTest
     trail = recorder.enter(decision, 2)
     recorder.tried(decision, 0, 1)
     assert_nil recorder.leave(trail, recorder.settled(decision, nil))
-    expected = { decision => { [true, nil] => 1 } }
+    expected = { decision => { [true, nil] => tally(1) } }
     assert_equal expected, recorder.decision_paths
   end
 
@@ -193,7 +194,8 @@ class RecorderTest < TidTest
     assert_equal [], evaluate.call(:missed_within)
     assert_nil evaluate.call(:took_within)
     expected = {
-      decision => { [true, false] => 1, [true, true] => 1 }
+      decision => { [true, false] => tally(1),
+                    [true, true] => tally(1) }
     }
     assert_equal expected, recorder.decision_paths
   end
@@ -229,12 +231,13 @@ class RecorderTest < TidTest
     founds = calls.map { |ids, ok| any.call(ids, ok) }
     assert_equal [false, true, false, false, true], founds
     expected = {
-      decision => { [nil, true] => 2, [nil, false] => 2 }
+      decision => { [nil, true] => tally(2),
+                    [nil, false] => tally(2) }
     }
     assert_equal expected, recorder.decision_paths
     counts = {
-      [decision, 0] => { truthy: 4, falsy: 1 },
-      [decision, 1] => { truthy: 2, falsy: 4 }
+      [decision, 0] => { truthy: tally(4), falsy: tally(1) },
+      [decision, 1] => { truthy: tally(2), falsy: tally(4) }
     }
     assert_equal counts, recorder.counts
   end
@@ -256,7 +259,7 @@ class RecorderTest < TidTest
     recorder.leave(trail,
                    recorder.end_items(decision, 0, begun, false))
     assert_equal({}, recorder.decision_paths)
-    assert_equal({ truthy: 1, falsy: 0 },
+    assert_equal({ truthy: tally(1), falsy: tally(0) },
                  recorder.counts[[decision, 1]])
   end
 
@@ -287,12 +290,12 @@ class RecorderTest < TidTest
     assert_equal [[], [1], [], [1, 3], [], [1]], kept
     expected = {
       decision => {
-        [nil, 'all true'] => 2, [nil, 'all false'] => 2,
-        [nil, 'both'] => 1
+        [nil, 'all true'] => tally(2), [nil, 'all false'] => tally(2),
+        [nil, 'both'] => tally(1)
       }
     }
     assert_equal expected, recorder.decision_paths
-    assert_equal({ truthy: 4, falsy: 4 },
+    assert_equal({ truthy: tally(4), falsy: tally(4) },
                  recorder.counts[[decision, 1]])
   end
 
@@ -313,7 +316,7 @@ class RecorderTest < TidTest
     assert_nil answer
     recorder.leave(trail, recorder.end_items(decision, 0, begun, []))
     assert_equal({}, recorder.decision_paths)
-    assert_equal({ truthy: 0, falsy: 1 },
+    assert_equal({ truthy: tally(0), falsy: tally(1) },
                  recorder.counts[[decision, 1]])
   end
 
@@ -329,7 +332,7 @@ class RecorderTest < TidTest
     begun = Fiber.new { recorder.begin_items(decision, 1) }.resume
     assert_nil begun
     recorder.leave(trail, true)
-    expected = { decision => { [nil, nil, nil] => 1 } }
+    expected = { decision => { [nil, nil, nil] => tally(1) } }
     assert_equal expected, recorder.decision_paths
   end
 
@@ -349,9 +352,9 @@ class RecorderTest < TidTest
     end.resume
     assert_same user, noted
     recorder.leave(trail, 'kim')
-    assert_equal({ decision => { [nil] => 1 } },
+    assert_equal({ decision => { [nil] => tally(1) } },
                  recorder.decision_paths)
-    assert_equal({ truthy: 1, falsy: 0 },
+    assert_equal({ truthy: tally(1), falsy: tally(0) },
                  recorder.counts[[decision, 0]])
   end
 
@@ -364,7 +367,7 @@ class RecorderTest < TidTest
     recorder.reach('k.rb:2:2')
     recorder.reach('k.rb:3:2')
     recorder.reach('k.rb:2:2')
-    expected = { 'k.rb:2:2' => 2, 'k.rb:3:2' => 1 }
+    expected = { 'k.rb:2:2' => tally(2), 'k.rb:3:2' => tally(1) }
     assert_equal expected, recorder.reached
   end
 
@@ -382,7 +385,7 @@ class RecorderTest < TidTest
     ended = recorder.end_items(decision, 1, begun, true)
     recorder.leave(trail, ended)
     assert_equal true, ended
-    assert_equal({ truthy: 1, falsy: 0 },
+    assert_equal({ truthy: tally(1), falsy: tally(0) },
                  recorder.counts[[decision, 1]])
   end
 
@@ -399,7 +402,7 @@ class RecorderTest < TidTest
     settling = Fiber.new { recorder.settle(decision, 0, true, 8080) }
     settled = settling.resume
     assert_equal 8080, settled
-    assert_equal({ truthy: 1, falsy: 0 },
+    assert_equal({ truthy: tally(1), falsy: tally(0) },
                  recorder.counts[[decision, 0]])
   end
 end

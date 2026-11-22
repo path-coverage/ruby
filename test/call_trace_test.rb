@@ -24,8 +24,8 @@ class CallTraceTest < TidTest
     trace.return
     trace.return
     expected = {
-      total => { [['k.rb:3:4', [true]]] => 1 },
-      price => { [['k.rb:8:4', [true]]] => 1 }
+      total => { [['k.rb:3:4', [true]]] => tally(1) },
+      price => { [['k.rb:8:4', [true]]] => tally(1) }
     }
     assert_equal expected, trace.ways
   end
@@ -49,10 +49,10 @@ class CallTraceTest < TidTest
     inner = [[leaf, [true]], [leave]]
     outer = [[leaf, [false]]]
     expected = {
-      block => { inner => 1, outer => 1 },
+      block => { inner => tally(1), outer => tally(1) },
       depth => {
-        [[block, ['1 item'], Set[inner]]] => 1,
-        [[block, ['1 item'], Set[outer]]] => 1
+        [[block, ['1 item'], Set[inner]]] => tally(1),
+        [[block, ['1 item'], Set[outer]]] => tally(1)
       }
     }
     assert_equal expected, trace.ways
@@ -102,9 +102,11 @@ class CallTraceTest < TidTest
     trace.return
     trace.return
     expected = {
-      each_order => { [] => 1 },
-      block => { [[paid, [true]]] => 1 },
-      total => { [[block, ['1 item'], Set[[[paid, [true]]]]]] => 1 }
+      each_order => { [] => tally(1) },
+      block => { [[paid, [true]]] => tally(1) },
+      total => {
+        [[block, ['1 item'], Set[[[paid, [true]]]]]] => tally(1)
+      }
     }
     assert_equal expected, trace.ways
   end
@@ -129,7 +131,8 @@ class CallTraceTest < TidTest
     trace.reach(later)
     trace.decided(paid, [true])
     trace.return
-    expected = { total => { [] => 1 }, later => { [] => 1 } }
+    expected = { total => { [] => tally(1) },
+                 later => { [] => tally(1) } }
     assert_equal expected, trace.ways
   end
 
@@ -157,7 +160,8 @@ class CallTraceTest < TidTest
     completed = [rescued, ['completed']]
     expected = {
       number => {
-        [completed] => 1, [[rescued, ['rescue 1']], completed] => 1
+        [completed] => tally(1),
+        [[rescued, ['rescue 1']], completed] => tally(1)
       }
     }
     assert_equal expected, trace.ways

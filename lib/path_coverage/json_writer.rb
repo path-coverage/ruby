@@ -2,13 +2,14 @@ require 'json'
 require_relative 'kinds'
 require_relative 'measured_by'
 require_relative 'report_text'
+require_relative 'tally'
 
 module PathCoverage
   # The base reporter: the result as raw JSON, which every
   # other reporter can read back.
   module JsonWriter
     # The URL of the schema the JSON report follows.
-    SCHEMA = 'https://path-coverage.github.io/schemas/v2/' \
+    SCHEMA = 'https://path-coverage.github.io/schemas/v3/' \
              'path_coverage.schema.json'.freeze
 
     # Writes operands, as Result gives them, paths, as
@@ -21,7 +22,7 @@ module PathCoverage
       File.write(path, json(operands, paths, **parts))
     end
 
-    # The keys of parts listed as { decision => [{path:, count:}] }:
+    # The keys of parts listed as { decision => [{path:, tests:}] }:
     # each path taken that a treatment rules out, as
     # Result#outside gives them.
     LISTED = %i[outside].freeze
@@ -35,7 +36,9 @@ module PathCoverage
     # as Recorder#reached gives it, even empty, as a run that
     # reached no statement says so; none when not given; parts'
     # limits:, { "loops" =>, "max_paths" => } the flows were
-    # listed with; headed by its schema's URL.
+    # listed with; headed by its schema's URL. Every Tally in it is
+    # listed by its tests' keys, and its tests name each key's test,
+    # as Tally.jsonable lists them.
     def self.json(operands, paths = {}, **parts)
       fingerprint = parts.fetch(:fingerprint, {})
       report = { '$schema' => SCHEMA, 'decisions' => operands,
@@ -44,7 +47,7 @@ module PathCoverage
       report.merge!(lists(parts), counted(parts), kept(parts))
       report['kinds'] = Kinds.names
       report['measured_by'] = MeasuredBy.versions
-      JSON.pretty_generate(ReportText.utf8(report))
+      JSON.pretty_generate(ReportText.utf8(Tally.jsonable(report)))
     end
 
     # { "reached" =>, "loops" =>, "max_paths" => } of parts'
@@ -75,11 +78,11 @@ module PathCoverage
       end.to_h
     end
 
-    # taken, { decision => { path => count } }, as JSON lists it,
-    # eg { 'k.rb:2:2' => [{ path: [true, false], count: 1 }] }.
+    # taken, { decision => { path => Tally } }, as JSON lists it,
+    # eg { 'k.rb:2:2' => [{ path: [true, false], tests: Tally }] }.
     def self.listed(taken)
-      taken.transform_values do |counts|
-        counts.map { |path, count| { path:, count: } }
+      taken.transform_values do |tallies|
+        tallies.map { |path, tests| { path:, tests: } }
       end
     end
   end

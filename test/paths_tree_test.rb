@@ -300,8 +300,7 @@ class PathsTreeTest < TidTest
   end
 
   test 'Ct8e05', %w(
-  | Example: every Ruby file of the gem's lib and test, and of
-  | its demo's source
+  | Example: every Ruby file of the gem's lib and test
   | Every row placed in a parent is placed in a row of its own
   | flow, on some of that parent's possible paths and on none
   | it does not have: no row hangs from nothing, or runs on no
@@ -309,7 +308,7 @@ class PathsTreeTest < TidTest
   | parents from any row reaches the top.
   ) do
     root = File.expand_path('..', __dir__)
-    globs = %w(lib/**/*.rb test/*.rb demo/source/*.rb)
+    globs = %w(lib/**/*.rb test/*.rb)
     files = globs.flat_map { Dir.glob(_1, base: root) }.sort
     misplaced = files.to_h do |file|
       [file, misplaced_in(File.read("#{root}/#{file}"))]

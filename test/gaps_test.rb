@@ -13,11 +13,12 @@ class GapsTest < TidTest
       'k.rb:2:11' => condition('||', 35...50, 54...72, fixed:)
     }
     counts = {
-      ['k.rb:2:11', 0] => { truthy: 1, falsy: 1 },
-      ['k.rb:2:11', 1] => { truthy: 1, falsy: 0 }
+      ['k.rb:2:11', 0] => { truthy: tally(1), falsy: tally(1) },
+      ['k.rb:2:11', 1] => { truthy: tally(1), falsy: tally(0) }
     }
     decision_paths = {
-      'k.rb:2:11' => { [true, nil] => 1, [false, true] => 1 }
+      'k.rb:2:11' => { [true, nil] => tally(1),
+                       [false, true] => tally(1) }
     }
     result = PathCoverage::Result.new(decisions, counts,
                                       decision_paths)
@@ -36,9 +37,9 @@ class GapsTest < TidTest
   | code span, so its text can hold commas and spaces
   ) do
     paths = [
-      { path: [true, true], count: 2 },
-      { path: [true, false], count: 0 },
-      { path: [false, nil], count: 0 }
+      { path: [true, true], tests: tally(2) },
+      { path: [true, false], tests: tally(0) },
+      { path: [false, nil], tests: tally(0) }
     ]
     texts = ['ok?(id)', 'fetch(:a, 1)']
     never = 'k.rb:2:2 path never taken: `ok?(id)`'
@@ -82,11 +83,12 @@ class GapsTest < TidTest
       'k.rb:6:4' => condition('&&', 57...64, 68...77)
     }
     counts = {
-      ['k.rb:2:2', 0] => { truthy: 2, falsy: 1 },
-      ['k.rb:2:2', 1] => { truthy: 0, falsy: 2 }
+      ['k.rb:2:2', 0] => { truthy: tally(2), falsy: tally(1) },
+      ['k.rb:2:2', 1] => { truthy: tally(0), falsy: tally(2) }
     }
     decision_paths = {
-      'k.rb:2:2' => { [true, false] => 2, [false, nil] => 1 }
+      'k.rb:2:2' => { [true, false] => tally(2),
+                      [false, nil] => tally(1) }
     }
     result = PathCoverage::Result.new(decisions, counts,
                                       decision_paths)

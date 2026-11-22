@@ -6,7 +6,7 @@ module PathCoverage
   # after the receiver's, at; at is 0 for a call that is a decision
   # of its own. The receiver's leaf stays nil, as how many items
   # the block was called with is a loop's question. It relies on
-  # its includer's counts, record and trails.
+  # its includer's count, record and trails.
   module RecorderBlocks
     # Starts a block method's call in decision, its receiver the
     # decision's at-th leaf; returns the decision's current trail,
@@ -31,7 +31,7 @@ module PathCoverage
     def answer_at(decision, at, value)
       trail = trails(decision).last
       note_answer(trail, at, value) if trail
-      @counts[[decision, at + 1]][value ? :truthy : :falsy] += 1
+      count([decision, at + 1], value ? :truthy : :falsy)
       value
     end
 
@@ -52,7 +52,7 @@ module PathCoverage
     def end_items(decision, at, trail, value)
       called = trail.nil? || !trail.outcomes[at + 1].nil?
       trail.unwitnessed = true unless called
-      @counts[[decision, at]][called ? :truthy : :falsy] += 1
+      count([decision, at], called ? :truthy : :falsy)
       value
     end
   end

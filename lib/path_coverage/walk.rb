@@ -1,4 +1,5 @@
 require_relative 'condition'
+require_relative 'current_test'
 
 module PathCoverage
   # The way one call is taking through its method, kept as a stack
@@ -95,11 +96,11 @@ module PathCoverage
       @units.last.steps << [ended.name, [items], ended.seen]
     end
 
-    # Counts unit's steps as one more taking of its way, noting it
-    # among the ways seen.
+    # Counts unit's steps as one more taking of its way, under the
+    # test under way, noting it among the ways seen.
     def count(unit)
       way = unit.steps.dup.freeze
-      (@ways[unit.name] ||= Hash.new(0))[way] += 1
+      (@ways[unit.name] ||= Tally.per_key)[way].add(CurrentTest.id)
       unit.seen << way
     end
   end

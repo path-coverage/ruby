@@ -5,20 +5,19 @@ require_relative 'fold_cells'
 require_relative 'kinds'
 
 module PathCoverage
-  # The tree of a decision, from DecisionTree.of, as its row's
-  # fold in a flow shows it: a grid whose columns are the
-  # decision's paths, as page data holds its rows, each a kind,
-  # a branch, a label, where its code is and a cell per path.
+  # The tree of a decision, from DecisionTree.built, as its row's
+  # fold in the source report holds it: a grid whose columns are
+  # the decision's paths, each row a kind, a branch, a label, where
+  # its code is and a cell per path.
   module FoldRows
     # The rows of decision's fold, as page data holds them:
-    # decision's own row, naming its operator and each path's
-    # count, and where its else keyword is, if it has one; then
-    # the rows of its operands.
+    # decision's own row, naming its operator, and where its else
+    # keyword is, if it has one; then the rows of its operands.
     def self.rows(decision)
       text = decision.fetch(:label) { decision[:operator] }
       label = CodeTokens.label_code(text)
       own = { kind: 'decision', branch: '', label:, at: decision[:at],
-              else: decision[:else_at], counts: decision[:counts] }
+              else: decision[:else_at] }
       [own, *operand_rows(decision, '')]
     end
 

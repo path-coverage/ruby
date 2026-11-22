@@ -198,7 +198,8 @@ class MethodStatementsTest < TidTest
     rows = statements(source)['k.rb:1:0']
     paths = {
       'k.rb:2:2' => [
-        { path: [true], count: 2 }, { path: [false], count: 0 }
+        { path: [true], tests: tally(2) },
+        { path: [false], tests: tally(0) }
       ]
     }
     assert_equal ['k.rb:2:2'], rows.map(&:decision)
@@ -428,11 +429,12 @@ class MethodStatementsTest < TidTest
     rows = statements(source)['k.rb:1:0']
     paths = {
       'k.rb:2:2' => [
-        { path: [true], count: 2 }, { path: [false], count: 0 }
+        { path: [true], tests: tally(2) },
+        { path: [false], tests: tally(0) }
       ]
     }
     assert_equal %w(k.rb:2:2 k.rb:3:4), rows.map(&:name)
-    taken = [{ 'k.rb:3:4' => 2 }, {}].map do |reached|
+    taken = [{ 'k.rb:3:4' => tally(2) }, {}].map do |reached|
       PathCoverage::MethodStatements.taken(rows, paths, reached)
     end
     assert_equal [[1, 1], [1, 0]], taken
@@ -455,12 +457,13 @@ class MethodStatementsTest < TidTest
     RUBY
     paths = {
       'k.rb:2:2' => [
-        { path: [true], count: 1 }, { path: [false], count: 0 }
+        { path: [true], tests: tally(1) },
+        { path: [false], tests: tally(0) }
       ]
     }
     decisions = PathCoverage::Manifest.decisions(source, 'k.rb')
     context = PathCoverage::PathsContext
-    totals = [{ 'k.rb:3:4' => 1 }, nil].map do |reached|
+    totals = [{ 'k.rb:3:4' => tally(1) }, nil].map do |reached|
       context.totals(source, 'k.rb', [paths, reached], decisions,
                      false)
     end
@@ -759,14 +762,13 @@ class MethodStatementsTest < TidTest
   end
 
   test 'St3e30', %w(
-  | Example: every Ruby file of the gem's lib and test, and of
-  | its demo's source
+  | Example: every Ruby file of the gem's lib and test
   | Every decision decision mode finds in a file is on some flow,
   | a row of a def that holds it, or is outside every def,
   | where its own line opens its tree: no decision is on no flow.
   ) do
     root = File.expand_path('..', __dir__)
-    globs = %w(lib/**/*.rb test/*.rb demo/source/*.rb)
+    globs = %w(lib/**/*.rb test/*.rb)
     files = globs.flat_map { Dir.glob(_1, base: root) }.sort
     unseen = files.flat_map do |file|
       decisions = unseen_decisions(File.read("#{root}/#{file}"))
@@ -846,8 +848,8 @@ class MethodStatementsTest < TidTest
       def fee(big) = big ? 10 : 5
     RUBY
     taken = lambda do |counts|
-      [{ path: [true], count: counts[0] },
-       { path: [false], count: counts[1] }]
+      [{ path: [true], tests: tally(counts[0]) },
+       { path: [false], tests: tally(counts[1]) }]
     end
     paths = { 'k.rb:1:24' => taken.call([3, 0]),
               'k.rb:2:19' => taken.call([1, 1]) }

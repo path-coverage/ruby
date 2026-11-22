@@ -5,11 +5,11 @@ module PathCoverage
   module Totals
     # Paths alone, each decision's counted on its own:
     # decision_paths, as Result#paths gives them, lists every
-    # possible path of each decision with its count; one with a
-    # count above zero was taken.
+    # possible path of each decision with its Tally; one some test
+    # took was taken.
     def self.alone(decision_paths)
       every = decision_paths.values.flatten
-      [every.count { |each| each[:count].positive? }, every.size]
+      [every.count { |each| !each[:tests].empty? }, every.size]
     end
 
     # Example: flows [4, 6] and [17, 21] give [21, 27].
