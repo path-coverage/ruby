@@ -181,7 +181,8 @@ module PathCoverage
       end
 
       # Notes node as a decision, named where it starts: an if or an
-      # unless at its keyword. It claims its place first, so a
+      # unless at its keyword; its site node's node_id, so node is
+      # the one node known as it. It claims its place first, so a
       # decision found inside one of its leaves or arms follows it.
       # While a leaf is being visited, any decision is collected as
       # part of that leaf instead, as it is part of one expression.
@@ -194,7 +195,8 @@ module PathCoverage
         outer = @notes
         @notes = { commands: [], fixed: {} }
         condition = scoped { condition_of(node) }
-        @decisions[decision] = condition.with(**@notes)
+        @decisions[decision] =
+          condition.with(**@notes, site: node.node_id)
         @notes = outer
       end
 

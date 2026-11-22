@@ -67,14 +67,17 @@ module PathCoverage
       KEYWORDS.include?(loop.type) ? loop.statements : loop.body
     end
 
-    # True for a keyword loop written after its body, eg x += 1
-    # while x < 9, where a call put first in its body would run
-    # once, not each pass, so none goes there.
-    def self.modifier?(loop)
-      return false unless KEYWORDS.include?(loop.type)
+    # The types of node that are loops written after their body
+    # when they have no end of their own.
+    MODIFIABLE = %i[while_node until_node].freeze
 
-      body = loop.statements.location
-      loop.keyword_loc.start_offset > body.start_offset
+    # True for a loop written after its body, eg x += 1 while
+    # x < 9, or begin ... end while x < 9: a while or until with no
+    # end of its own, where a call put first in its body would run
+    # once, not each pass, so none goes there. A for always has
+    # its end, and an empty loop is no modifier.
+    def self.modifier?(loop)
+      MODIFIABLE.include?(loop.type) && loop.closing_loc.nil?
     end
 
     # The first statement of a loop's body, a do ... rescue ... end

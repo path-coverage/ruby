@@ -16,7 +16,7 @@ class ManifestTest < TidTest
     # ok?(id) is bytes 16...23, new?(id) is bytes 27...35
     both = condition('&&', 16...23, 27...35, extent: 16...35)
     expected = { 'k.rb:2:2' => both }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -31,7 +31,7 @@ class ManifestTest < TidTest
     RUBY
     either = condition('||', 16...23, 27...35, extent: 16...35)
     expected = { 'k.rb:2:2' => either }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -47,7 +47,7 @@ class ManifestTest < TidTest
     operands = [16...23, 27...35, 39...51]
     chain = condition('&&', *operands, extent: 16...51)
     expected = { 'k.rb:2:2' => chain }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -64,7 +64,7 @@ class ManifestTest < TidTest
     both = condition('&&', 16...23, 27...35, extent: 16...35)
     either = condition('||', both, 39...51, extent: 16...51)
     expected = { 'k.rb:2:2' => either }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -82,7 +82,7 @@ class ManifestTest < TidTest
     either = condition('||', 28...36, 40...52, extent: 28...52)
     both = condition('&&', 16...23, either, extent: 16...53)
     expected = { 'k.rb:2:2' => both }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -97,7 +97,7 @@ class ManifestTest < TidTest
     RUBY
     both = condition('&&', 16...23, 27...46, extent: 16...46)
     expected = { 'k.rb:2:2' => both }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -111,7 +111,7 @@ class ManifestTest < TidTest
     RUBY
     both = condition('&&', 16...23, 27...29, extent: 16...29)
     expected = { 'k.rb:2:2' => both }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -127,7 +127,7 @@ class ManifestTest < TidTest
     both = condition('and', 16...23, 28...36, extent: 16...36)
     either = condition('or', both, 40...52, extent: 16...52)
     expected = { 'k.rb:2:2' => either }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -145,7 +145,7 @@ class ManifestTest < TidTest
       'and', 16...23, 28...43, commands: [28...43], extent: 16...43
     )
     expected = { 'k.rb:2:2' => decision }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -163,7 +163,7 @@ class ManifestTest < TidTest
     decision = condition('||', 35...50, 54...72, fixed:,
                                                  extent: 35...72)
     expected = { 'k.rb:2:11' => decision }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -185,7 +185,7 @@ class ManifestTest < TidTest
       extent: 21...64
     )
     expected = { 'k.rb:2:2' => decision }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -206,7 +206,7 @@ class ManifestTest < TidTest
         @i = o[:i] || false
       end
     RUBY
-    decisions = PathCoverage::Manifest.decisions(source, 'k.rb')
+    decisions = found(source, 'k.rb')
     fixed = decisions.values.map(&:fixed).reduce({}, :merge)
     actual = fixed.transform_keys { |range| source.byteslice(range) }
     expected = {
@@ -228,7 +228,7 @@ class ManifestTest < TidTest
         "\#{host}:\#{tag}"
       end
     RUBY
-    decisions = PathCoverage::Manifest.decisions(source, 'k.rb')
+    decisions = found(source, 'k.rb')
     assert_equal [{}, {}], decisions.values.map(&:fixed)
   end
 
@@ -245,7 +245,7 @@ class ManifestTest < TidTest
         [out, err, inp]
       end
     RUBY
-    decisions = PathCoverage::Manifest.decisions(source, 'k.rb')
+    decisions = found(source, 'k.rb')
     fixed = decisions.values.map(&:fixed).reduce({}, :merge)
     actual = fixed.transform_keys { |range| source.byteslice(range) }
     expected = { '$stdout' => :truthy, '$stderr' => :truthy }
@@ -264,7 +264,7 @@ class ManifestTest < TidTest
     outer = condition('&&', 16...23, 27...54, extent: 16...54)
     inner = condition('&&', 42...43, 47...52, extent: 42...52)
     expected = { 'k.rb:2:2' => outer, 'k.rb:2:28' => inner }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -281,7 +281,7 @@ class ManifestTest < TidTest
     arms = [arm(:then, 26...29), arm(:else, 32...35)]
     ternary = condition('?:', 16...23, *arms, extent: 16...35)
     expected = { 'k.rb:2:10' => ternary }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -300,7 +300,7 @@ class ManifestTest < TidTest
     arms = [arm(:then, 38...41), arm(:else, 44...47)]
     ternary = condition('?:', 16...35, *arms, extent: 16...47)
     expected = { 'k.rb:2:22' => ternary, 'k.rb:2:2' => both }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -320,7 +320,7 @@ class ManifestTest < TidTest
       extent: 16...56
     )
     expected = { 'k.rb:2:10' => ternary }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -339,7 +339,7 @@ class ManifestTest < TidTest
       extent: 16...56
     )
     expected = { 'k.rb:2:10' => ternary }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -359,7 +359,7 @@ class ManifestTest < TidTest
     )
     inner = condition('&&', 41...42, 46...51, extent: 41...51)
     expected = { 'k.rb:2:10' => ternary, 'k.rb:2:27' => inner }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -385,7 +385,7 @@ class ManifestTest < TidTest
       extent: 14...33
     )
     expected = { 'k.rb:2:4' => outer, 'k.rb:2:9' => inner }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -414,7 +414,7 @@ class ManifestTest < TidTest
       extent: 17...44
     )
     expected = { 'k.rb:2:2' => choice, 'k.rb:2:5' => both }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -434,7 +434,7 @@ class ManifestTest < TidTest
       'if', 20...30, arm(:then, 35...36), extent: 17...30
     )
     expected = { 'k.rb:2:2' => choice }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -460,7 +460,7 @@ class ManifestTest < TidTest
       'if', 45...55, arm(:then, 60...61), extent: 39...55
     )
     expected = { 'k.rb:2:2' => outer, 'k.rb:4:2' => inner }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -481,7 +481,7 @@ class ManifestTest < TidTest
       'if', 14...15, arm(:then, nil), arm(:else, nil), extent: 11...15
     )
     expected = { 'k.rb:2:2' => choice }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -505,7 +505,7 @@ class ManifestTest < TidTest
       extent: 17...34
     )
     expected = { 'k.rb:2:2' => choice }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -528,7 +528,7 @@ class ManifestTest < TidTest
       extent: 23...36
     )
     expected = { 'k.rb:2:11' => choice, 'k.rb:2:18' => both }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -547,7 +547,7 @@ class ManifestTest < TidTest
       extent: 28...38
     )
     expected = { 'k.rb:2:13' => choice }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -582,7 +582,7 @@ class ManifestTest < TidTest
       extent: 14...20
     )
     expected = { 'k.rb:2:2' => choice }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -607,7 +607,7 @@ class ManifestTest < TidTest
     RUBY
     both = condition('&&', 31...32, 36...39, extent: 31...39)
     expected = { 'k.rb:3:7' => both }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -624,7 +624,7 @@ class ManifestTest < TidTest
         end
       end
     RUBY
-    assert_equal({}, PathCoverage::Manifest.decisions(source, 'k.rb'))
+    assert_equal({}, found(source, 'k.rb'))
   end
 
   test '6asya9', %w(
@@ -643,7 +643,7 @@ class ManifestTest < TidTest
       'case', arm(:when, 32...36, one), extent: 11...17
     )
     expected = { 'k.rb:2:2' => choice }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -664,7 +664,7 @@ class ManifestTest < TidTest
     RUBY
     found = condition('any?', 13...16, 29...35, extent: 13...37)
     expected = { 'k.rb:2:6' => found }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -693,7 +693,7 @@ class ManifestTest < TidTest
       end
     RUBY
     chain = condition('&.', 155...158, extent: 155...180)
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal({ 'k.rb:8:2' => chain }, actual)
   end
 
@@ -714,7 +714,7 @@ class ManifestTest < TidTest
     RUBY
     command = 29...44
     word = 66...83
-    decisions = PathCoverage::Manifest.decisions(source, 'k.rb')
+    decisions = found(source, 'k.rb')
     # the or is a decision of its own too, with no commands
     expected = [[command], [word], []]
     assert_equal expected, decisions.values.map(&:commands)
@@ -732,7 +732,7 @@ class ManifestTest < TidTest
     RUBY
     kept = condition('select', 13...16, 31...37, extent: 13...39)
     expected = { 'k.rb:2:6' => kept }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -752,7 +752,7 @@ class ManifestTest < TidTest
     both = condition('&&', 15...16, 20...42, extent: 15...42)
     any = condition('any?', 20...22, 34...40, extent: 20...42)
     expected = { 'k.rb:2:2' => both, 'k.rb:2:10' => any }
-    actual = PathCoverage::Manifest.decisions(source, 'k.rb')
+    actual = found(source, 'k.rb')
     assert_equal expected, actual
   end
 
@@ -770,7 +770,7 @@ class ManifestTest < TidTest
         ids.count { |id| id.ok? rescue false }
       end
     RUBY
-    decisions = PathCoverage::Manifest.decisions(source, 'k.rb')
+    decisions = found(source, 'k.rb')
     commands = decisions.values.flat_map(&:commands)
     texts = commands.map { |range| source.byteslice(range) }
     expected = [
@@ -791,7 +791,7 @@ class ManifestTest < TidTest
         ids.select { |id| if id.ok? then id.big? else false end }
       end
     RUBY
-    decisions = PathCoverage::Manifest.decisions(source, 'k.rb')
+    decisions = found(source, 'k.rb')
     assert_equal [], decisions.values.flat_map(&:commands)
   end
 
@@ -809,7 +809,7 @@ class ManifestTest < TidTest
         ids.any? { |id| return true }
       end
     RUBY
-    assert_equal({}, PathCoverage::Manifest.decisions(source, 'k.rb'))
+    assert_equal({}, found(source, 'k.rb'))
   end
 
   test '6asyb6', %w(
@@ -822,8 +822,7 @@ class ManifestTest < TidTest
         @clock ||= Clock.new(a && b)
       end
     RUBY
-    decisions = PathCoverage::Manifest.decisions(source, 'k.rb',
-                                                 ['||='])
+    decisions = found(source, 'k.rb', ['||='])
     assert_equal ['&&'], decisions.values.map(&:operator)
   end
 
@@ -842,7 +841,7 @@ class ManifestTest < TidTest
         end
       end
     RUBY
-    assert_equal({}, PathCoverage::Manifest.decisions(source, 'k.rb'))
+    assert_equal({}, found(source, 'k.rb'))
   end
 
   test '6asyb8', %w(
@@ -858,7 +857,7 @@ class ManifestTest < TidTest
         end
       end
     RUBY
-    decisions = PathCoverage::Manifest.decisions(source, 'k.rb')
+    decisions = found(source, 'k.rb')
     predicate = decisions.values.first.operands.first
     operators = predicate.operands.first(2).map(&:operator)
     assert_equal ['contains', %w(select reject)],
@@ -875,8 +874,7 @@ class ManifestTest < TidTest
         ready? && order
       end
     RUBY
-    decision = PathCoverage::Manifest.decisions(source,
-                                                'k.rb').values.first
+    decision = found(source, 'k.rb').values.first
     assert_equal ['&&', [Range, Range]],
                  [decision.operator, decision.operands.map(&:class)]
   end
@@ -901,7 +899,7 @@ class ManifestTest < TidTest
         order
       end
     RUBY
-    decisions = PathCoverage::Manifest.decisions(source, 'k.rb')
+    decisions = found(source, 'k.rb')
     assert_equal ['k.rb:2:2'], decisions.keys
   end
 
@@ -923,7 +921,7 @@ class ManifestTest < TidTest
       end
     RUBY
     error = assert_raises(ArgumentError) do
-      PathCoverage::Manifest.decisions(source, 'lib/shipping.rb')
+      found(source, 'lib/shipping.rb')
     end
     assert_equal 'lib/shipping.rb:2 # path: disable has no ' \
                  '# path: enable after it', error.message
@@ -947,7 +945,7 @@ class ManifestTest < TidTest
       end
     RUBY
     error = assert_raises(ArgumentError) do
-      PathCoverage::Manifest.decisions(source, 'lib/shipping.rb')
+      found(source, 'lib/shipping.rb')
     end
     assert_equal 'lib/shipping.rb:2 # path: disable needs a ' \
                  '# reason: line straight after it', error.message
@@ -974,7 +972,7 @@ class ManifestTest < TidTest
       end
     RUBY
     error = assert_raises(ArgumentError) do
-      PathCoverage::Manifest.decisions(source, 'lib/shipping.rb')
+      found(source, 'lib/shipping.rb')
     end
     assert_equal 'lib/shipping.rb:4 the statement starting here ' \
                  'ends after its # path: enable', error.message
@@ -1005,7 +1003,7 @@ class ManifestTest < TidTest
       end
     RUBY
     found = [one, two].map do |source|
-      PathCoverage::Manifest.decisions(source, 'k.rb')
+      found(source, 'k.rb')
     end
     assert_equal [{}, {}], found
   end
@@ -1027,9 +1025,43 @@ class ManifestTest < TidTest
       end
     RUBY
     plain = source.sub('# path: disable', '# path: dormant')
-    found = [source, plain].map do |each|
-      PathCoverage::Manifest.decisions(each, 'k.rb')
+    analysed = [source, plain].map do |each|
+      found(each, 'k.rb')
     end
-    assert_equal found[1], found[0]
+    assert_equal analysed[1], analysed[0]
+  end
+
+  test '6asyS1', %w(
+  | Example: kata?, an && inside an if's predicate
+  | Each decision's site is the node_id of the very node it is
+  | the decision of, so the && is known by its node, not by
+  | where it starts, which its left operand's call shares.
+  ) do
+    source = <<~RUBY
+      def kata?(id)
+        if ok?(id) && new?(id)
+          id
+        end
+      end
+    RUBY
+    parsed = Prism.parse(source).value
+    statement = parsed.statements.body[0].body.body[0]
+    sites = PathCoverage::Manifest.decisions(source, 'k.rb')
+                                  .transform_values(&:site)
+    expected = {
+      'k.rb:2:2' => statement.node_id,
+      'k.rb:2:5' => statement.predicate.node_id
+    }
+    assert_equal expected, sites
+  end
+
+  private
+
+  # The decisions Manifest finds in source, at path, with settings,
+  # each Condition without its site: what each means, not which
+  # node it is, which 6asyS1 pins.
+  def found(source, path, *settings)
+    PathCoverage::Manifest.decisions(source, path, *settings)
+                          .transform_values { _1.with(site: nil) }
   end
 end

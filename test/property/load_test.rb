@@ -74,6 +74,30 @@ class PropertyLoadTest < TidTest
     assert_equal none, impossible
   end
 
+  test 'Pq3L22', %w(
+  | Every method MethodGrammar generates held and with reuse from
+  | SEEDS, its first statement a while, until, for, paren or
+  | interpolation whose statements start with an if or unless,
+  | has as its possible ways exactly the ways its calls take
+  | over every combination of its parameters: statements
+  | starting where their first decision does are never taken
+  | for that decision.
+  ) do |t|
+    sources = SEEDS.to_h do |seed|
+      grammar = MethodGrammar.new(seed, reuse: true, first: :held)
+      [seed, grammar.source]
+    end
+    sources.each { |seed, source| t.write(source, "h#{seed}.rb") }
+    t.start
+    taken = sources.to_h do |seed, source|
+      [seed, taken_ways(t, "h#{seed}.rb", source)]
+    end
+    listed = sources.to_h do |seed, source|
+      [seed, listed_ways(source, "h#{seed}.rb")]
+    end
+    assert_equal taken, listed
+  end
+
   test 'Pq3L13', %w(
   | Every method MethodGrammar generates rescued from SEEDS, its
   | raises caught by its own rescue, loads under path coverage
@@ -229,13 +253,13 @@ class PropertyLoadTest < TidTest
   # { seed => source } of the method MethodGrammar generates nested
   # from each of SEEDS.
   def nested_sources
-    SEEDS.to_h { [_1, MethodGrammar.new(_1, nested: true).source] }
+    SEEDS.to_h { [_1, MethodGrammar.new(_1, first: :nested).source] }
   end
 
   # { seed => source } of the method MethodGrammar generates looped
   # from each of SEEDS.
   def looped_sources
-    SEEDS.to_h { [_1, MethodGrammar.new(_1, looped: true).source] }
+    SEEDS.to_h { [_1, MethodGrammar.new(_1, first: :loop).source] }
   end
 
   # The ways Snippet's run, in the file name loaded under fixture's

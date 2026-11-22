@@ -53,7 +53,7 @@ class PostTest < TidTest
     received = Thread.new { request_body(server.accept) }
     source = "def fee(u) = u ? 5 : 7\n"
     decisions = PathCoverage::Manifest.decisions(source, 'fee.rb')
-    files = { '/app/fee.rb' => { source:, decisions: } }
+    files = { "#{t.dir}/fee.rb" => { source:, decisions: } }
     decision = 'fee.rb:1:15'
     assert_equal [decision], decisions.keys
     operands = { decision => [{ truthy: 1, falsy: 1 }] }

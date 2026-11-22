@@ -3,7 +3,7 @@ module PathCoverage
   # body, the arms of each decision in it whose arms are statements,
   # and the body of each block in it, as the flow lays them out
   # flat. It relies on its includer's rows_in, decision? and
-  # decision_name.
+  # top_of.
   module StatementArms
     # The nodes a statement's decisions are never looked for in: a
     # block's, a lambda's and a begin's statements are rows of
@@ -11,17 +11,6 @@ module PathCoverage
     # body runs only when it is called, its decisions rows of its own
     # flow.
     UNSEEN = %i[block_node begin_node def_node lambda_node].freeze
-
-    # Example: if/else for if a then 1 else 2 end.
-    # operator, a decision node's, with /else after it when node is an
-    # if or an unless with an else, so its row names both arms;
-    # operator alone for any other, eg a ?:, whose arms are ? and :.
-    def with_else(operator, node)
-      return operator unless %w[if unless].include?(operator)
-
-      clause = operator == 'if' ? node.subsequent : node.else_clause
-      clause&.type == :else_node ? "#{operator}/else" : operator
-    end
 
     # The tops of statements that end a path. A return or a raise
     # leaves the method. A next, a break or a retry leaves its pass
@@ -64,17 +53,13 @@ module PathCoverage
     # own, in the order they are written: in its leaves, eg a
     # modifier if's arm or a &. call's receiver; not in its arms
     # of statements, nor in a body, which have rows of their own.
-    # A decision is named where it starts, so a node starting
-    # where a decision does, eg a ?:'s predicate, names that
-    # decision: each is kept once, and decision itself not at
-    # all. None for a top that is no decision, eg a def inside a
-    # def, whose decisions are on its own flow.
+    # Each is its own site node, found once. None for a top that
+    # is no decision, eg a def inside a def, whose decisions are
+    # on its own flow.
     def inner_decisions(decision)
       return [] unless decision?(decision)
 
-      found = heads(decision).flat_map { decisions_within(_1) }
-      named = found.to_h { [decision_name(_1), _1] }
-      named.except(decision_name(decision)).values
+      heads(decision).flat_map { decisions_within(_1) }
     end
 
     # node when it is a decision, then each decision within it, in

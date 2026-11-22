@@ -65,33 +65,46 @@ class MethodGrammar
              "retry if tries < 2\nend"
   }.freeze
 
+  # The statements a held method starts with: each holds
+  # statements that start where the first of them, one of
+  # NESTING, does, and runs them once. A paren's and an
+  # interpolation's end in a value, so neither is void when its
+  # first statement leaves.
+  HOLDERS = {
+    while: "w = 0\nwhile w < 1\n%<held>s\nw += 1\nend",
+    until: "w = 0\nuntil w > 0\n%<held>s\nw += 1\nend",
+    for: "for w in [0]\n%<held>s\nend",
+    paren: "t += (%<held>s\n1)",
+    interpolation: "t += \"\#{%<held>s\n1}\".size"
+  }.freeze
+
+  # The kinds a method's first statement is drawn from, by name.
+  FIRSTS = { loop: LOOPS, nested: NESTED, held: HOLDERS }.freeze
+
   # Example: MethodGrammar.new(7).source is a method of seed 7.
   # With reuse: true its leaves can repeat. With rescued: true its
-  # own rescue catches its raises. With looped: true its first
-  # statement is a loop. With nested: true its first statement is
-  # one of NESTED.
-  def initialize(seed, reuse: false, rescued: false, looped: false,
-                 nested: false)
+  # own rescue catches its raises. With first: one of FIRSTS'
+  # names, eg :loop, its first statement is one of that kind; with
+  # none, it has no such first statement.
+  def initialize(seed, reuse: false, rescued: false, first: nil)
     @random = Random.new(seed)
     @leaves = 0
     @reuse = reuse
     @rescued = rescued
-    @looped = looped
-    @nested = nested
+    @first = first
   end
 
   # The source of a module Snippet holding Stop, the error its
   # raises raise, and run. run's parameters are its leaves. It has
   # two top-level statements, three with reuse, after t = 0, and
-  # a loop first when looped, or one of NESTED first when nested.
-  # Its value is t. Rescued, half the
+  # first, when given, a statement of that kind of FIRSTS before
+  # them. Its value is t. Rescued, half the
   # time its value is its last statement's instead, which can
   # leave, and a rescue of Stop gives -1.
   def source
     top = FLAT.merge(NESTING)
     statements = Array.new(TOPS.fetch(@reuse)) { statement(top) }
-    statements.unshift(statement(LOOPS)) if @looped
-    statements.unshift(statement(NESTED)) if @nested
+    statements.unshift(statement(FIRSTS.fetch(@first))) if @first
     statements << 't' unless @rescued && @random.rand(2).zero?
     statements << RESCUE if @rescued
     snippet(statements.join("\n"))
@@ -169,5 +182,10 @@ class MethodGrammar
   # The second statement of a loop's body.
   def then_piece
     statement(FLAT)
+  end
+
+  # The first statement a holder holds: an if or an unless.
+  def held_piece
+    statement(NESTING)
   end
 end

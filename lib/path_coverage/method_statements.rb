@@ -4,9 +4,10 @@ require_relative 'manifest_chains'
 require_relative 'manifest_choices'
 require_relative 'decision'
 require_relative 'decision_paths'
+require_relative 'decision_sites'
 require_relative 'decision_tree'
-require_relative 'leaving'
 require_relative 'statement_arms'
+require_relative 'statement_tops'
 require_relative 'totals'
 
 module PathCoverage
@@ -152,12 +153,15 @@ module PathCoverage
       include ManifestChains
       include ManifestChoices
       include StatementArms
+      include StatementTops
 
       # Starts with no methods found; decisions are decision mode's,
-      # { decision => Condition }.
+      # { decision => Condition }, each known by its site, as
+      # DecisionSites has them.
       def initialize(path, decisions)
         @path = path
         @decisions = decisions
+        @sites = DecisionSites.new(path, decisions)
         @methods = {}
         @names = {}
         @lasts = {}
@@ -229,19 +233,33 @@ module PathCoverage
         end
       end
 
-      # The Statement row of node. A decision is where decision mode
-      # names it, eg a modifier if at its keyword, with as many
-      # paths as decision mode gives it. Anything else is where
-      # it starts, with 1 path.
+      # The Statement row of node: a decision's row for the site of
+      # a decision, a plain row for any other node.
       def row_of(node)
-        decision = decision_at(node)
-        loc = decision ? decision_loc(node) : node.location
-        name = Decision.at(@path, loc)
+        name = @sites.name_of(node)
+        name.nil? ? plain_row(node) : decision_row(node, name)
+      end
+
+      # The row of node, the site of the decision named name: at its
+      # decision_loc, eg a modifier if at its keyword, with as many
+      # paths as decision mode gives the decision.
+      def decision_row(node, name)
+        loc = decision_loc(node)
+        paths = DecisionPaths.possible(@decisions.fetch(name)).size
         Statement.new(
           line: loc.start_line, column: loc.start_column,
-          top: top_of(node),
-          paths: decision ? DecisionPaths.possible(decision).size : 1,
-          decision: decision ? name : nil, name:
+          top: top_of(node), paths:, decision: name, name:
+        )
+      end
+
+      # The row of node, the site of no decision: named where it
+      # starts, with 1 path.
+      def plain_row(node)
+        loc = node.location
+        Statement.new(
+          line: loc.start_line, column: loc.start_column,
+          top: top_of(node), paths: 1, decision: nil,
+          name: Decision.at(@path, loc)
         )
       end
 
@@ -266,55 +284,16 @@ module PathCoverage
         end
       end
 
-      # True when decision mode has a decision named where node's
-      # decision would start.
+      # True when node is the site of one of decision mode's
+      # decisions.
       def decision?(node)
-        !decision_at(node).nil?
+        !@sites.name_of(node).nil?
       end
 
-      # Decision mode's Condition for the decision named where
-      # node's decision would start; nil when it has none there.
+      # Decision mode's Condition for the decision node is the site
+      # of; nil when node is the site of none.
       def decision_at(node)
-        @decisions[decision_name(node)]
-      end
-
-      # The name node's decision would have, by where it would start.
-      def decision_name(node)
-        Decision.at(@path, decision_loc(node))
-      end
-
-      TOPS = { call_node: '()', def_node: 'def' }.freeze
-
-      # What statement is as written: a decision's operator, eg if,
-      # when decision mode has a decision where it starts, an elsif
-      # being elsif, as written, an if or unless with an else
-      # if/else or unless/else; else = for a write, Leaving's word,
-      # return or raise, for a statement that leaves the method,
-      # () for a call, def for a def inside it, value for anything
-      # else.
-      def top_of(statement)
-        decision = decision_at(statement)
-        return 'elsif' if decision && elsif?(statement)
-        return with_else(decision.operator, statement) if decision
-        return '=' if write?(statement)
-
-        word = Leaving.word(statement)
-        return word if word
-
-        TOPS.fetch(statement.type, 'value')
-      end
-
-      # True for an if written as an elsif.
-      def elsif?(statement)
-        statement.type == :if_node && statement.if_keyword == 'elsif'
-      end
-
-      # True for a write of any kind: of a variable, eg @x = 1
-      # or x += 1, or a call Ruby makes of an index or attribute
-      # write, eg a[i] = x or a.b = x.
-      def write?(statement)
-        statement.type.end_with?('_write_node') ||
-          (statement.type == :call_node && statement.attribute_write?)
+        @sites.condition_of(node)
       end
     end
   end

@@ -212,4 +212,31 @@ class MethodLoopsTest < TidTest
     lines = loops.map { _1.location.start_line }
     assert_equal [5, 13], lines
   end
+
+  test 'Mp7q08', %w(
+  | Example: each form a while, an until and a for are written
+  | in, those with a body and those without
+  | A loop is a modifier exactly when it is written after its
+  | body, with no end of its own: a while or until modifier,
+  | after a statement or after a begin. A for always has its
+  | end, so is never one, nor is an empty loop.
+  ) do
+    forms = {
+      'while queue.any? do queue.shift end' => false,
+      "while queue.any?\n  queue.shift\nend" => false,
+      'while queue.any?; end' => false,
+      'queue.shift while queue.any?' => true,
+      'begin queue.shift end while queue.any?' => true,
+      "until queue.empty?\n  queue.shift\nend" => false,
+      'until queue.empty?; end' => false,
+      'queue.shift until queue.empty?' => true,
+      "for order in queue\n  order.ship\nend" => false,
+      'for order in queue; end' => false
+    }
+    actual = forms.to_h do |code, _|
+      loop = Prism.parse(code).value.statements.body.first
+      [code, PathCoverage::LoopNodes.modifier?(loop)]
+    end
+    assert_equal forms, actual
+  end
 end

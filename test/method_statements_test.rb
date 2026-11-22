@@ -906,7 +906,88 @@ class MethodStatementsTest < TidTest
     assert_equal [['if', 2]], tops
   end
 
+  test 'St3e40', %w(
+  | Example: drain, each kind of decision written inside a
+  | while, an until, a for, parentheses and an interpolation,
+  | first in its statements, then after another statement
+  | A decision's rows are the same wherever it is written in
+  | its statements: the statements holding it start where it
+  | does when it is first, and are never taken for it.
+  ) do
+    first = held_rows('')
+    second = held_rows('queue.log; ')
+    assert_equal second, first
+  end
+
+  test 'St3e41', %w(
+  | Example: ship, an if, its decisions found in lib/a:b.rb,
+  | its rows asked for in lib/a:b.rb, then in lib/a
+  | Its decisions are in the file whose rows are asked for,
+  | a colon in its path included, so its if is a row. Asked
+  | for in lib/a, a file they are not in, though their names
+  | start with it, they are refused rather than named by a
+  | path they are not in.
+  ) do
+    source = <<~RUBY
+      def ship(order)
+        if order.paid?
+          order.pack
+        end
+      end
+    RUBY
+    path = 'lib/a:b.rb'
+    decisions = PathCoverage::Manifest.decisions(source, path)
+    rows = PathCoverage::MethodStatements.of(source, path, decisions)
+    ship = rows['lib/a:b.rb:1:0'].map(&:decision)
+    assert_equal ['lib/a:b.rb:2:2'], ship
+    error = assert_raises(ArgumentError) do
+      PathCoverage::MethodStatements.of(source, 'lib/a', decisions)
+    end
+    refused = 'decision lib/a:b.rb:2:2 is not in lib/a'
+    assert_equal refused, error.message
+  end
+
+  # The statements a decision can be written in, inside a method,
+  # around its written code: before and after it.
+  HOLDERS = {
+    'while' => ["while queue.any?\n", "\nend"],
+    'until' => ["until queue.empty?\n", "\nend"],
+    'for' => ["for order in queue\n", "\nend"],
+    'parentheses' => ['count = (', '; queue.size)'],
+    'interpolation' => ['label = "#{', '}"']
+  }.freeze
+
+  # Each kind of decision, as written.
+  HELD = {
+    'if' => 'if queue.first.paid? then queue.shift end',
+    'if/else' =>
+      'if queue.first.paid? then queue.shift else queue.rotate end',
+    'unless' => 'unless queue.first.paid? then queue.shift end',
+    'modifier if' => 'queue.shift if queue.first.paid?',
+    '?:' => 'queue.first.paid? ? queue.shift : queue.rotate',
+    '&&' => 'queue.first.paid? && queue.shift',
+    '||' => 'queue.first.paid? || queue.rotate',
+    'case' => 'case queue.first.state when :paid then queue.pop end',
+    '&.' => 'queue.first&.ship',
+    '||=' => '@shipped ||= queue.shift',
+    'any?' => 'queue.any? { _1.paid? }'
+  }.freeze
+
   private
+
+  # { "holder decision" => [[top, paths], ...] } for each decision
+  # in HELD written in each holder in HOLDERS, after before, the
+  # rows of drain, the one method holding it.
+  def held_rows(before)
+    HOLDERS.flat_map do |holder, (open, close)|
+      HELD.map do |kind, code|
+        held = "#{open}#{before}#{code}#{close}"
+        source = "def drain(queue)\n#{held}\nend\n"
+        rows = statements(source)['k.rb:1:0']
+        ["#{holder} #{kind}", rows.map { [_1.top, _1.paths] }]
+      end
+    end.to_h
+  end
 
   # { def decision => its statements' rows } for source, as if it
   # were k.rb.

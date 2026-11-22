@@ -12,5 +12,12 @@ module PathCoverage
     def self.at(path, loc)
       "#{path}:#{loc.start_line}:#{loc.start_column}"
     end
+
+    # Example: "src/a:b.rb" for "src/a:b.rb:2:2".
+    # The path name names a decision in, all of it before its
+    # line and column, a colon in the path kept.
+    def self.path_of(name)
+      name.sub(/:\d+:\d+\z/, '')
+    end
   end
 end

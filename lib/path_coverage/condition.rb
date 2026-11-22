@@ -74,6 +74,12 @@ module PathCoverage
   # raise, nil for an arm that does not leave the method.
   Arm = Data.define(:kind, :extent, :body, :leaves)
 
+  # The members a Condition need not be given: no command-call
+  # or fixed leaves, no extent and no site.
+  CONDITION_OPTIONAL = {
+    commands: [].freeze, fixed: {}.freeze, extent: nil, site: nil
+  }.freeze
+
   # One decision's condition as the manifest found it: its operator
   # and its operands, each the byte range of a leaf or a nested
   # Condition. A decision's commands are the byte ranges of its
@@ -82,16 +88,18 @@ module PathCoverage
   # outcome only, eg `Clock.new`. Its extent is the byte range
   # of the whole condition as written, eg a ternary's from its
   # predicate to its else arm, which its leaves alone cannot
-  # give.
+  # give. Its site is the node_id Prism gives the node it is the
+  # decision of, the same in every parse of the same source, so
+  # that node, and no other starting where it does, is known as
+  # the decision; nil for a Condition that is no decision of its
+  # own, eg one nested in another's leaf, which no node is.
   Condition = Data.define(
-    :operator, :operands, :commands, :fixed, :extent
+    :operator, :operands, :commands, :fixed, :extent, :site
   ) do
-    # A condition with no command-call or fixed leaves, and no
-    # extent, by default.
-    def initialize(
-      operator:, operands:, commands: [], fixed: {}, extent: nil
-    )
-      super
+    # A condition of operator and operands, each member of
+    # CONDITION_OPTIONAL given, or else its default.
+    def initialize(operator:, operands:, **given)
+      super(operator:, operands:, **CONDITION_OPTIONAL, **given)
     end
 
     # The byte range of every leaf operand, left to right, a
